@@ -11,3 +11,6 @@ Thumbs.db
 
 # Agent (local commands, not tracked)
 /agent/
+
+# Builds
+builds/
