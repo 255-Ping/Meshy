@@ -473,7 +473,7 @@ func _build_viewport_dock(vbox: VBoxContainer):
 	viewport.part_selected.connect(_on_part_selected)
 
 func _apply_default_tooltips(node: Node):
-	if node is Control:
+	if node is Button or node is SpinBox or node is OptionButton or node is CheckBox or node is LineEdit or node is ColorPickerButton or node is ItemList or node is Tree:
 		var c: Control = node
 		if c.tooltip_text == "":
 			var desc := ""

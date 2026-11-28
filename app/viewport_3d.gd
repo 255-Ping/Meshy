@@ -614,20 +614,20 @@ func set_wireframe(enabled: bool):
 		if not is_instance_valid(n):
 			continue
 		if enabled:
-			if n.get_meta("orig_material", null) == null:
+			if not n.has_meta("orig_material"):
 				n.set_meta("orig_material", n.material_override)
 			n.material_override = wireframe_material
 		else:
-			var om = n.get_meta("orig_material", null)
+			var om = n.get_meta("orig_material") if n.has_meta("orig_material") else null
 			if om != null:
 				n.material_override = om
 	if preview_node and is_instance_valid(preview_node):
 		if enabled:
-			if preview_node.get_meta("orig_material", null) == null:
+			if not preview_node.has_meta("orig_material"):
 				preview_node.set_meta("orig_material", preview_node.material_override)
 			preview_node.material_override = wireframe_material
 		else:
-			var om = preview_node.get_meta("orig_material", null)
+			var om = preview_node.get_meta("orig_material") if preview_node.has_meta("orig_material") else null
 			if om != null:
 				preview_node.material_override = om
 	_apply_mesh()
@@ -639,20 +639,20 @@ func set_flat_shaded(enabled: bool):
 		if not is_instance_valid(n) or n.mesh == null:
 			continue
 		if enabled:
-			if n.get_meta("orig_mesh", null) == null:
+			if not n.has_meta("orig_mesh"):
 				n.set_meta("orig_mesh", n.mesh)
 			n.mesh = MeshyMeshUtils.recalculate_normals(n.mesh, false)
 		else:
-			var om = n.get_meta("orig_mesh", null)
+			var om = n.get_meta("orig_mesh") if n.has_meta("orig_mesh") else null
 			if om != null:
 				n.mesh = om
 	if preview_node and is_instance_valid(preview_node) and preview_node.mesh:
 		if enabled:
-			if preview_node.get_meta("orig_mesh", null) == null:
+			if not preview_node.has_meta("orig_mesh"):
 				preview_node.set_meta("orig_mesh", preview_node.mesh)
 			preview_node.mesh = MeshyMeshUtils.recalculate_normals(preview_node.mesh, false)
 		else:
-			var om = preview_node.get_meta("orig_mesh", null)
+			var om = preview_node.get_meta("orig_mesh") if preview_node.has_meta("orig_mesh") else null
 			if om != null:
 				preview_node.mesh = om
 	if current_mesh:
