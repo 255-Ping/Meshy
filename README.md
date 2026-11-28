@@ -113,4 +113,4 @@ godot --headless --check-only --script res://core/mesh_utils.gd
 
 ## License
 
-MIT (or your chosen license). See `LICENSE` if present.
+This project is licensed under **CC BY-NC 4.0** (Creative Commons Attribution-NonCommercial 4.0). You may use, modify, and share it for non-commercial purposes with attribution. Selling modified or unmodified copies is not permitted. See `LICENSE`.
