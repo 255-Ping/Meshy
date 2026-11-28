@@ -33,6 +33,7 @@ var grid_check: CheckBox
 var snap_check: CheckBox
 
 var status_label: Label
+var version_label: Label
 var left_region: DockRegion
 var center_region: DockRegion
 var right_region: DockRegion
@@ -266,7 +267,12 @@ func _build_layout():
 	root_vbox.add_child(status_bar)
 	status_label = Label.new()
 	status_label.text = "Ready"
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_bar.add_child(status_label)
+	version_label = Label.new()
+	version_label.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0"))
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_bar.add_child(version_label)
 
 func _make_region() -> DockRegion:
 	var tc := DockRegion.new()
