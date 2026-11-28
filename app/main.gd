@@ -94,6 +94,7 @@ func _ready():
 	_build_layout()
 	_generate_part()
 	_update_viewport_material()
+	_apply_default_tooltips(self)
 	if not dock_presets.has("Default"):
 		_save_dock_preset("Default")
 	_update_viewport_material()
@@ -470,6 +471,24 @@ func _build_viewport_dock(vbox: VBoxContainer):
 	vbox.add_child(viewport)
 	viewport.part_moved.connect(_on_part_moved)
 	viewport.part_selected.connect(_on_part_selected)
+
+func _apply_default_tooltips(node: Node):
+	if node is Control:
+		var c: Control = node
+		if c.tooltip_text == "":
+			var desc := ""
+			if c is Button:
+				desc = c.text
+			elif c.get_parent() is HBoxContainer:
+				for sib in c.get_parent().get_children():
+					if sib is Label and sib != c:
+						desc = sib.text
+						break
+			if desc == "":
+				desc = c.get_class()
+			c.tooltip_text = desc
+	for ch in node.get_children():
+		_apply_default_tooltips(ch)
 
 func _add_section(vbox: VBoxContainer, title: String):
 	var lbl := Label.new()

@@ -609,10 +609,52 @@ func apply_material(mat: Material):
 
 func set_wireframe(enabled: bool):
 	wireframe_enabled = enabled
+	# store/restore materials
+	for n in part_nodes:
+		if not is_instance_valid(n):
+			continue
+		if enabled:
+			if n.get_meta("orig_material", null) == null:
+				n.set_meta("orig_material", n.material_override)
+			n.material_override = wireframe_material
+		else:
+			var om = n.get_meta("orig_material", null)
+			if om != null:
+				n.material_override = om
+	if preview_node and is_instance_valid(preview_node):
+		if enabled:
+			if preview_node.get_meta("orig_material", null) == null:
+				preview_node.set_meta("orig_material", preview_node.material_override)
+			preview_node.material_override = wireframe_material
+		else:
+			var om = preview_node.get_meta("orig_material", null)
+			if om != null:
+				preview_node.material_override = om
 	_apply_mesh()
 
 func set_flat_shaded(enabled: bool):
 	flat_shaded = enabled
+	for i in range(part_nodes.size()):
+		var n = part_nodes[i]
+		if not is_instance_valid(n) or n.mesh == null:
+			continue
+		if enabled:
+			if n.get_meta("orig_mesh", null) == null:
+				n.set_meta("orig_mesh", n.mesh)
+			n.mesh = MeshyMeshUtils.recalculate_normals(n.mesh, false)
+		else:
+			var om = n.get_meta("orig_mesh", null)
+			if om != null:
+				n.mesh = om
+	if preview_node and is_instance_valid(preview_node) and preview_node.mesh:
+		if enabled:
+			if preview_node.get_meta("orig_mesh", null) == null:
+				preview_node.set_meta("orig_mesh", preview_node.mesh)
+			preview_node.mesh = MeshyMeshUtils.recalculate_normals(preview_node.mesh, false)
+		else:
+			var om = preview_node.get_meta("orig_mesh", null)
+			if om != null:
+				preview_node.mesh = om
 	if current_mesh:
 		var smooth := not enabled
 		current_mesh = MeshyMeshUtils.recalculate_normals(current_mesh, smooth)
