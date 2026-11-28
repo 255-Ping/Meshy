@@ -42,6 +42,7 @@ var drag_offset: Vector3 = Vector3.ZERO
 var drag_start_mouse: Vector2 = Vector2.ZERO
 var drag_start_pos: Vector3 = Vector3.ZERO
 var drag_start_basis: Basis = Basis.IDENTITY
+var drag_start_scale: Vector3 = Vector3.ONE
 var highlight_material: StandardMaterial3D
 
 # Gizmo
@@ -160,6 +161,7 @@ func _build_gizmo():
 		shaft.mesh = cyl
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.no_depth_test = true
 		mat.albedo_color = colors[i]
 		shaft.material_override = mat
 		shaft.set_meta("axis", i)
@@ -185,6 +187,7 @@ func _build_gizmo():
 		sh.mesh = box
 		var smat := StandardMaterial3D.new()
 		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.no_depth_test = true
 		smat.albedo_color = Color(1,1,0.2)
 		sh.material_override = smat
 		sh.set_meta("axis", i)
@@ -223,7 +226,6 @@ func _on_gui_input(event):
 			if event.pressed:
 				# Gizmo pick first
 				var giz: Variant = _pick_gizmo(event.position)
-				print("gizmo pick: ", giz, " selected: ", selected_index)
 				if giz != null and (selected_index >= 0 or selected_preview):
 					var axis: int = giz["axis"]
 					var mode: String = giz["mode"]
@@ -232,10 +234,15 @@ func _on_gui_input(event):
 					drag_axis = axis
 					set_meta("drag_mode", mode)
 					drag_start_mouse = event.position
+					var _node = null
 					if selected_index >= 0 and selected_index < part_nodes.size():
-						drag_start_pos = part_nodes[selected_index].position
+						_node = part_nodes[selected_index]
+						drag_start_pos = _node.position
+						drag_start_scale = _node.scale
 					elif preview_node and is_instance_valid(preview_node):
+						_node = preview_node
 						drag_start_pos = preview_node.position
+						drag_start_scale = preview_node.scale
 					drag_start_basis = camera.global_transform.basis
 					return
 				var idx := _pick_part(event.position)
@@ -249,14 +256,14 @@ func _on_gui_input(event):
 						if hit != null:
 							drag_offset = part_nodes[idx].position - hit
 				elif idx == -2 and preview_node and is_instance_valid(preview_node):
+					_clear_all_highlights()
 					# select preview
-					if selected_index >= 0:
-						deselect()
 					selected_preview = true
 					preview_node.material_overlay = highlight_material
 					_add_outline(preview_node)
 					gizmo_root.visible = true
 					gizmo_root.position = preview_node.position
+					_scale_gizmo_to_node(preview_node)
 					dragging_part = true
 					drag_axis = -1
 					drag_plane_y = preview_node.position.y
@@ -307,7 +314,6 @@ func _on_gui_input(event):
 			_update_camera()
 
 func _drag_axis(mouse_pos: Vector2):
-	print("drag_axis called, axis=", drag_axis)
 	var node = null
 	if selected_index >= 0 and selected_index < part_nodes.size():
 		node = part_nodes[selected_index]
@@ -357,12 +363,12 @@ func _drag_scale(mouse_pos: Vector2):
 	if abs(denom) < 1e-6:
 		return
 	var t := (axis_vec.dot(w) - w.dot(dir) * a_dot_d) / denom
-	var sc: Vector3 = node.scale
+	var sc: Vector3 = drag_start_scale
 	var delta: float = t  # world units along axis
 	match drag_axis:
-		0: sc.x = max(0.01, 1.0 + delta)
-		1: sc.y = max(0.01, 1.0 + delta)
-		2: sc.z = max(0.01, 1.0 + delta)
+		0: sc.x = max(0.01, drag_start_scale.x + delta)
+		1: sc.y = max(0.01, drag_start_scale.y + delta)
+		2: sc.z = max(0.01, drag_start_scale.z + delta)
 	node.scale = sc
 	if selected_index >= 0 and selected_index < part_nodes.size():
 		emit_signal("part_moved", selected_index, node.transform)
@@ -526,16 +532,16 @@ func clear_preview():
 	preview_node = null
 
 func select_part(index: int):
-	# clear previous highlight
-	if selected_index >= 0 and selected_index < part_nodes.size():
-		var prev = part_nodes[selected_index]
-		if is_instance_valid(prev):
-			prev.material_overlay = null
-			_remove_outline(prev)
-	if selected_preview and preview_node and is_instance_valid(preview_node):
+	_clear_all_highlights()
+	# clear all highlights
+	for n in part_nodes:
+		if is_instance_valid(n):
+			n.material_overlay = null
+			_remove_outline(n)
+	if preview_node and is_instance_valid(preview_node):
 		preview_node.material_overlay = null
 		_remove_outline(preview_node)
-		selected_preview = false
+	selected_preview = false
 	if index >= 0 and index < part_nodes.size():
 		selected_index = index
 		var node = part_nodes[index]
@@ -544,21 +550,22 @@ func select_part(index: int):
 			_add_outline(node)
 			gizmo_root.visible = true
 			gizmo_root.position = node.position
+			_scale_gizmo_to_node(node)
 		emit_signal("part_selected", index)
 	else:
 		selected_index = -1
 		gizmo_root.visible = false
 
 func deselect():
-	if selected_index >= 0 and selected_index < part_nodes.size():
-		var prev = part_nodes[selected_index]
-		if is_instance_valid(prev):
-			prev.material_overlay = null
-			_remove_outline(prev)
-	selected_index = -1
-	if selected_preview and preview_node and is_instance_valid(preview_node):
+	_clear_all_highlights()
+	for n in part_nodes:
+		if is_instance_valid(n):
+			n.material_overlay = null
+			_remove_outline(n)
+	if preview_node and is_instance_valid(preview_node):
 		preview_node.material_overlay = null
 		_remove_outline(preview_node)
+	selected_index = -1
 	selected_preview = false
 	gizmo_root.visible = false
 
@@ -676,9 +683,13 @@ func _add_outline(node: MeshInstance3D):
 	node.add_child(outline)
 
 func _remove_outline(node: MeshInstance3D):
+	var to_free := []
 	for c in node.get_children():
-		if c.name == "Outline":
-			c.queue_free()
+		if str(c.name).begins_with("Outline"):
+			c.visible = false
+			to_free.append(c)
+	for c in to_free:
+		c.free()
 
 func _drag_snap(v: Vector3) -> Vector3:
 	if Input.is_key_pressed(KEY_SHIFT) and Input.is_key_pressed(KEY_CTRL):
@@ -689,11 +700,35 @@ func _drag_snap(v: Vector3) -> Vector3:
 		return Vector3(round(v.x / s) * s, round(v.y / s) * s, round(v.z / s) * s)
 	return _snap_vec(v)
 
+func _clear_all_highlights():
+	gizmo_root.visible = false
+	_clear_highlights_recursive(scene_root)
+
+func _clear_highlights_recursive(node: Node):
+	var to_free := []
+	for c in node.get_children():
+		if c is MeshInstance3D and str(c.name).begins_with("Outline"):
+				c.visible = false
+				to_free.append(c)
+		_clear_highlights_recursive(c)
+	for c in to_free:
+		c.free()
+
+func _scale_gizmo_to_node(node: MeshInstance3D):
+	if node == null or not is_instance_valid(node):
+		return
+	var aabb := node.get_aabb()
+	var max_dim: float = max(aabb.size.x, max(aabb.size.y, aabb.size.z))
+	var giz_scale: float = clamp(max_dim * 1.2 + 0.8, 1.0, 6.0)
+	gizmo_root.scale = Vector3.ONE * giz_scale
+
 func _process(_delta):
 	if gizmo_root.visible:
 		if selected_index >= 0 and selected_index < part_nodes.size():
 			var node = part_nodes[selected_index]
 			if is_instance_valid(node):
 				gizmo_root.position = node.position
+				_scale_gizmo_to_node(node)
 		elif selected_preview and preview_node and is_instance_valid(preview_node):
 			gizmo_root.position = preview_node.position
+			_scale_gizmo_to_node(preview_node)

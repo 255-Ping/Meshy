@@ -133,7 +133,7 @@ static func build(size: Vector3, bevel: float) -> ArrayMesh:
 	var fmt := ArrayMesh.ARRAY_FORMAT_VERTEX | ArrayMesh.ARRAY_FORMAT_TEX_UV
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, fmt)
 	# generate normals
-	mesh = MeshyMeshUtils.recalculate_normals(mesh, true)
+	mesh = MeshyMeshUtils.recalculate_normals(mesh, false)
 	return mesh
 
 static func _add_face(tris: Array, poly: Array, vmap: Dictionary, _verts: Array) -> void:

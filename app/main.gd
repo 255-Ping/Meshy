@@ -63,7 +63,9 @@ var prop_pos_x: SpinBox
 var prop_pos_y: SpinBox
 var prop_pos_z: SpinBox
 var prop_rot_y: SpinBox
-var prop_scale: SpinBox
+var prop_scale_x: SpinBox
+var prop_scale_y: SpinBox
+var prop_scale_z: SpinBox
 var prop_color: ColorPickerButton
 var prop_rough: SpinBox
 var prop_shape_opt: OptionButton
@@ -708,13 +710,13 @@ func _build_tools_dock(vbox: VBoxContainer):
 		part_type_option.add_item(t)
 	vbox.add_child(part_type_option)
 
-	size_x = _spin(vbox, "Size X", 0.1, 5.0, 1.0, 0.05)
-	size_y = _spin(vbox, "Size Y", 0.1, 5.0, 0.12, 0.05)
-	size_z = _spin(vbox, "Size Z", 0.1, 5.0, 0.3, 0.05)
+	size_x = _spin(vbox, "Size X", 0.1, 50.0, 1.0, 0.1)
+	size_y = _spin(vbox, "Size Y", 0.1, 50.0, 0.12, 0.1)
+	size_z = _spin(vbox, "Size Z", 0.1, 50.0, 0.3, 0.1)
 	bevel_spin = _spin(vbox, "Bevel", 0.0, 0.2, 0.03, 0.01)
 	seg_spin = _spin(vbox, "Segments", 3, 24, 8, 1)
-	radius_spin = _spin(vbox, "Radius", 0.05, 2.0, 0.12, 0.01)
-	length_spin = _spin(vbox, "Length", 0.1, 5.0, 1.0, 0.05)
+	radius_spin = _spin(vbox, "Radius", 0.05, 10.0, 0.12, 0.01)
+	length_spin = _spin(vbox, "Length", 0.1, 50.0, 1.0, 0.1)
 
 	var gen_btn := Button.new()
 	gen_btn.text = "Generate Part"
@@ -780,12 +782,14 @@ func _build_properties_dock(vbox: VBoxContainer):
 	vbox.add_child(prop_selection_label)
 
 	_add_section(vbox, "Transform")
-	prop_pos_x = _spin(vbox, "Pos X", -100, 100, 0, 0.01)
-	prop_pos_y = _spin(vbox, "Pos Y", -100, 100, 0, 0.01)
-	prop_pos_z = _spin(vbox, "Pos Z", -100, 100, 0, 0.01)
+	prop_pos_x = _spin(vbox, "Pos X", -1000, 1000, 0, 0.1)
+	prop_pos_y = _spin(vbox, "Pos Y", -1000, 1000, 0, 0.1)
+	prop_pos_z = _spin(vbox, "Pos Z", -1000, 1000, 0, 0.1)
 	prop_rot_y = _spin(vbox, "Rot Y", -360, 360, 0, 1)
-	prop_scale = _spin(vbox, "Scale", 0.01, 10, 1, 0.01)
-	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale]:
+	prop_scale_x = _spin(vbox, "Scale X", 0.01, 10, 1, 0.01)
+	prop_scale_y = _spin(vbox, "Scale Y", 0.01, 10, 1, 0.01)
+	prop_scale_z = _spin(vbox, "Scale Z", 0.01, 10, 1, 0.01)
+	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale_x, prop_scale_y, prop_scale_z]:
 		sb.value_changed.connect(_on_property_changed)
 
 	_add_section(vbox, "Hierarchy")
@@ -867,7 +871,8 @@ func _apply_properties_to_selection():
 	var node_xf: Transform3D = node.transform
 	node_xf.origin = Vector3(prop_pos_x.value, prop_pos_y.value, prop_pos_z.value)
 	var rot := deg_to_rad(prop_rot_y.value)
-	node_xf.basis = Basis().rotated(Vector3.UP, rot).scaled(Vector3.ONE * prop_scale.value)
+	var sc := Vector3(prop_scale_x.value, prop_scale_y.value, prop_scale_z.value)
+	node_xf.basis = Basis().rotated(Vector3.UP, rot).scaled(sc)
 	node.transform = node_xf
 	asset.parts[viewport.selected_index].transform = node_xf
 
@@ -943,7 +948,9 @@ func _update_properties_from_selection():
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
 		# scale approx
-		prop_scale.value = xf.basis.x.length()
+		prop_scale_x.value = xf.basis.x.length()
+		prop_scale_y.value = xf.basis.y.length()
+		prop_scale_z.value = xf.basis.z.length()
 	else:
 		if viewport.preview_node and is_instance_valid(viewport.preview_node):
 			prop_selection_label.text = "Preview Part"
@@ -1133,19 +1140,19 @@ func _open_export_window():
 	resize_handle.custom_minimum_size = Vector2(24, 24)
 	win.add_child(resize_handle)
 	var resizing := [false]
-	var start_size := Vector2i.ZERO
-	var start_mouse := Vector2.ZERO
+	var start_size := [Vector2i.ZERO]
+	var start_mouse := [Vector2.ZERO]
 	resize_handle.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
 				resizing[0] = true
-				start_size = win.size
-				start_mouse = ev.global_position
+				start_size[0] = win.size
+				start_mouse[0] = ev.global_position
 			else:
 				resizing[0] = false
 		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse
-			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			var delta = ev.global_position - start_mouse[0]
+			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
 			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
 			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
 			win.size = new_size
@@ -1239,19 +1246,19 @@ func _open_settings_window():
 	resize_handle.custom_minimum_size = Vector2(24, 24)
 	win.add_child(resize_handle)
 	var resizing := [false]
-	var start_size := Vector2i.ZERO
-	var start_mouse := Vector2.ZERO
+	var start_size := [Vector2i.ZERO]
+	var start_mouse := [Vector2.ZERO]
 	resize_handle.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
 				resizing[0] = true
-				start_size = win.size
-				start_mouse = ev.global_position
+				start_size[0] = win.size
+				start_mouse[0] = ev.global_position
 			else:
 				resizing[0] = false
 		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse
-			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			var delta = ev.global_position - start_mouse[0]
+			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
 			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
 			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
 			win.size = new_size
@@ -1307,19 +1314,19 @@ func _open_dock_layout_window():
 	resize_handle.custom_minimum_size = Vector2(24, 24)
 	win.add_child(resize_handle)
 	var resizing := [false]
-	var start_size := Vector2i.ZERO
-	var start_mouse := Vector2.ZERO
+	var start_size := [Vector2i.ZERO]
+	var start_mouse := [Vector2.ZERO]
 	resize_handle.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
 				resizing[0] = true
-				start_size = win.size
-				start_mouse = ev.global_position
+				start_size[0] = win.size
+				start_mouse[0] = ev.global_position
 			else:
 				resizing[0] = false
 		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse
-			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			var delta = ev.global_position - start_mouse[0]
+			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
 			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
 			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
 			win.size = new_size
@@ -1338,8 +1345,8 @@ func _open_dock_layout_window():
 	preset_row.add_child(preset_opt)
 	var refresh_presets := func():
 		preset_opt.clear()
-		for name in dock_presets.keys():
-			preset_opt.add_item(name)
+		for pname in dock_presets.keys():
+			preset_opt.add_item(pname)
 	refresh_presets.call()
 	var load_btn := Button.new()
 	load_btn.text = "Load"
