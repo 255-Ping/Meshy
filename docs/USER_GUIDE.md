@@ -33,6 +33,8 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 
 When multiple parts are selected, the Properties dock only shows fields whose values are the same across all selected parts.
 
+Hotkeys can be rebound in **Windows → Settings Window → Hotkeys** tab.
+
 
 
 1. Open the **Tools** dock (left).

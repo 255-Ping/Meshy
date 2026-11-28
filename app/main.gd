@@ -56,6 +56,9 @@ var dock_presets: Dictionary = {}
 var selected_property_part: int = -1
 var undo_stack: Array = []
 var redo_stack: Array = []
+var hotkeys: Dictionary = {}
+var hotkey_wait_action: String = ""
+var hotkey_buttons: Dictionary = {}
 var asset_parts_list: ItemList
 var hierarchy_tree: Tree
 var prop_selection_label: Label
@@ -88,6 +91,7 @@ func _ready():
 	material_slot.slot_name = "Wood"
 	asset.add_material_slot(material_slot)
 
+	_init_hotkeys()
 	_load_presets_from_disk()
 	export_name = LineEdit.new()
 	export_name.text = "viking_prop"
@@ -1511,9 +1515,10 @@ func _open_settings_window():
 	win.title = "Settings"
 	win.borderless = true
 	win.unresizable = false
+	win.size = Vector2i(520, 560)
+	win.min_size = Vector2i(420, 420)
 	add_child(win)
-	win.size = Vector2i(360, 240)
-	win.min_size = Vector2i(360, 240)
+	# custom title bar
 	var bg := PanelContainer.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	win.add_child(bg)
@@ -1523,28 +1528,84 @@ func _open_settings_window():
 	var title_bar := HBoxContainer.new()
 	root_vbox.add_child(title_bar)
 	var title_lbl := Label.new()
-	title_lbl.text = win.title
+	title_lbl.text = "Settings"
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_bar.add_child(title_lbl)
 	var close_btn := Button.new()
 	close_btn.text = "\u00d7"
+	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(win.queue_free)
 	title_bar.add_child(close_btn)
 	title_bar.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			win.start_drag()
 	)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 6)
-	root_vbox.add_child(vbox)
-	var lbl := Label.new()
-	lbl.text = "Preferences (placeholder)"
-	vbox.add_child(lbl)
-	win.close_requested.connect(win.queue_free)
 	_add_resize_edges(win)
-	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
+
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(tabs)
+
+	# Hotkeys tab
+	var hk_box := VBoxContainer.new()
+	hk_box.name = "Hotkeys"
+	tabs.add_child(hk_box)
+	hk_box.add_theme_constant_override("separation", 4)
+	var hint := Label.new()
+	hint.text = "Click a key, then press the new key."
+	hk_box.add_child(hint)
+	var actions := [
+		["move_up", "Move Up"], ["move_down", "Move Down"],
+		["move_left", "Move Left"], ["move_right", "Move Right"],
+		["orbit_left", "Orbit Left"], ["orbit_right", "Orbit Right"],
+		["orbit_up", "Orbit Up"], ["orbit_down", "Orbit Down"],
+		["select_all", "Select All (Ctrl)"], ["delete", "Delete"],
+		["deselect", "Deselect"], ["frame", "Frame Selection"],
+		["grid", "Toggle Grid"], ["wireframe", "Toggle Wireframe"],
+	]
+	for act in actions:
+		var row := HBoxContainer.new()
+		hk_box.add_child(row)
+		var lbl := Label.new()
+		lbl.text = act[1]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var btn := Button.new()
+		btn.text = _key_name(hotkeys.get(act[0], 0))
+		btn.pressed.connect(func(a=act[0], b=btn):
+			hotkey_wait_action = a
+			b.text = "..."
+		)
+		hotkey_buttons[act[0]] = btn
+		row.add_child(btn)
+
+	# Viewport tab
+	var vp_box := VBoxContainer.new()
+	vp_box.name = "Viewport"
+	tabs.add_child(vp_box)
+	vp_box.add_theme_constant_override("separation", 6)
+	var snap_spin := _spin(vp_box, "Snap Size", 0.01, 2.0, viewport.snap_size, 0.01)
+	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
+	var grid_toggle := CheckBox.new()
+	grid_toggle.text = "Show Grid"
+	grid_toggle.button_pressed = viewport.grid_enabled
+	grid_toggle.toggled.connect(func(v): viewport.set_grid(v))
+	vp_box.add_child(grid_toggle)
+	var wire_toggle := CheckBox.new()
+	wire_toggle.text = "Wireframe"
+	wire_toggle.button_pressed = viewport.wireframe_enabled
+	wire_toggle.toggled.connect(func(v): viewport.set_wireframe(v))
+	vp_box.add_child(wire_toggle)
+
+	# About tab
+	var about := VBoxContainer.new()
+	about.name = "About"
+	tabs.add_child(about)
+	var about_lbl := Label.new()
+	about_lbl.text = "Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\nStylized low-poly modular prop builder.\nLicensed CC BY-NC 4.0."
+	about.add_child(about_lbl)
+
+	win.popup_centered(Vector2i(520, 560))
 
 func _open_dock_layout_window():
 	var win := Window.new()
@@ -1692,11 +1753,47 @@ func _on_reparent_requested(child_index: int, new_parent_index: int):
 	_refresh_hierarchy()
 	status_label.text = "Reparented part " + str(child_index) + " to " + str(new_parent_index)
 
+func _init_hotkeys():
+	hotkeys = {
+		"move_up": KEY_UP, "move_down": KEY_DOWN,
+		"move_left": KEY_LEFT, "move_right": KEY_RIGHT,
+		"orbit_left": KEY_LEFT, "orbit_right": KEY_RIGHT,
+		"orbit_up": KEY_UP, "orbit_down": KEY_DOWN,
+		"select_all": KEY_A, "delete": KEY_DELETE,
+		"deselect": KEY_ESCAPE, "frame": KEY_F,
+		"grid": KEY_G, "wireframe": KEY_W,
+	}
+
+static func _key_name(code: int) -> String:
+	if code >= KEY_A and code <= KEY_Z:
+		return char(code)
+	if code >= KEY_0 and code <= KEY_9:
+		return char(code)
+	match code:
+		KEY_UP: return "Up"
+		KEY_DOWN: return "Down"
+		KEY_LEFT: return "Left"
+		KEY_RIGHT: return "Right"
+		KEY_ESCAPE: return "Esc"
+		KEY_DELETE: return "Delete"
+		KEY_BACKSPACE: return "Backspace"
+		KEY_SPACE: return "Space"
+	return "Key " + str(code)
+
 func _input(event: InputEvent):
 	if not (event is InputEventKey):
 		return
 	var k: InputEventKey = event
 	if not k.pressed or k.echo:
+		return
+	if hotkey_wait_action != "":
+		hotkeys[hotkey_wait_action] = k.keycode
+		var btn = hotkey_buttons.get(hotkey_wait_action)
+		if btn:
+			btn.text = _key_name(k.keycode)
+		hotkey_wait_action = ""
+		status_label.text = "Hotkey updated"
+		get_viewport().set_input_as_handled()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is SpinBox or focus is TextEdit:
@@ -1705,18 +1802,21 @@ func _input(event: InputEvent):
 	var shift := k.shift_pressed
 
 	# Ctrl + arrow: orbit camera
-	if ctrl and (k.keycode == KEY_UP or k.keycode == KEY_DOWN or k.keycode == KEY_LEFT or k.keycode == KEY_RIGHT):
-		match k.keycode:
-			KEY_LEFT: viewport.orbit_yaw -= 10
-			KEY_RIGHT: viewport.orbit_yaw += 10
-			KEY_UP: viewport.orbit_pitch = clamp(viewport.orbit_pitch - 10, -89, 89)
-			KEY_DOWN: viewport.orbit_pitch = clamp(viewport.orbit_pitch + 10, -89, 89)
+	if ctrl and (k.keycode == hotkeys["orbit_up"] or k.keycode == hotkeys["orbit_down"] or k.keycode == hotkeys["orbit_left"] or k.keycode == hotkeys["orbit_right"]):
+		if k.keycode == hotkeys["orbit_left"]:
+			viewport.orbit_yaw -= 10
+		elif k.keycode == hotkeys["orbit_right"]:
+			viewport.orbit_yaw += 10
+		elif k.keycode == hotkeys["orbit_up"]:
+			viewport.orbit_pitch = clamp(viewport.orbit_pitch - 10, -89, 89)
+		elif k.keycode == hotkeys["orbit_down"]:
+			viewport.orbit_pitch = clamp(viewport.orbit_pitch + 10, -89, 89)
 		viewport._update_camera()
 		get_viewport().set_input_as_handled()
 		return
 
 	# Ctrl+A select all
-	if ctrl and k.keycode == KEY_A:
+	if ctrl and k.keycode == hotkeys["select_all"]:
 		viewport.select_all()
 		_update_properties_from_selection()
 		status_label.text = "Selected all parts"
@@ -1724,37 +1824,37 @@ func _input(event: InputEvent):
 		return
 
 	# Escape deselect
-	if k.keycode == KEY_ESCAPE:
+	if k.keycode == hotkeys["deselect"]:
 		viewport.deselect()
 		get_viewport().set_input_as_handled()
 		return
 
 	# Delete selected parts
-	if k.keycode == KEY_DELETE or k.keycode == KEY_BACKSPACE:
+	if k.keycode == hotkeys["delete"] or k.keycode == KEY_BACKSPACE:
 		_delete_selected()
 		get_viewport().set_input_as_handled()
 		return
 
 	# F frame selection
-	if k.keycode == KEY_F:
+	if k.keycode == hotkeys["frame"]:
 		_frame_selection()
 		get_viewport().set_input_as_handled()
 		return
 
 	# G toggle grid
-	if k.keycode == KEY_G and not ctrl:
+	if k.keycode == hotkeys["grid"] and not ctrl:
 		grid_check.button_pressed = not grid_check.button_pressed
 		get_viewport().set_input_as_handled()
 		return
 
 	# W toggle wireframe
-	if k.keycode == KEY_W and not ctrl:
+	if k.keycode == hotkeys["wireframe"] and not ctrl:
 		wire_check.button_pressed = not wire_check.button_pressed
 		get_viewport().set_input_as_handled()
 		return
 
 	# Arrow keys move selected parts relative to camera
-	if k.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT] and not ctrl:
+	if k.keycode in [hotkeys["move_up"], hotkeys["move_down"], hotkeys["move_left"], hotkeys["move_right"]] and not ctrl:
 		var cam_basis := viewport.camera.global_transform.basis
 		var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z).normalized()
 		var right := Vector3(cam_basis.x.x, 0, cam_basis.x.z).normalized()
@@ -1762,11 +1862,14 @@ func _input(event: InputEvent):
 		if shift:
 			step *= 5
 		var delta := Vector3.ZERO
-		match k.keycode:
-			KEY_UP: delta = forward * step
-			KEY_DOWN: delta = -forward * step
-			KEY_LEFT: delta = -right * step
-			KEY_RIGHT: delta = right * step
+		if k.keycode == hotkeys["move_up"]:
+			delta = forward * step
+		elif k.keycode == hotkeys["move_down"]:
+			delta = -forward * step
+		elif k.keycode == hotkeys["move_left"]:
+			delta = -right * step
+		elif k.keycode == hotkeys["move_right"]:
+			delta = right * step
 		viewport.move_selected_by(delta)
 		_update_properties_from_selection()
 		get_viewport().set_input_as_handled()
