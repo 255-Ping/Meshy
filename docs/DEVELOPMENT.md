@@ -81,3 +81,8 @@ godot --headless --path /path/to/Meshy --script res://tests/test_core.gd
 - Headless smoke tests live in `tests/`.
 - Run with `godot --headless --path . --script res://tests/test_core.gd`.
 - Add tests for new core logic; keep them free of UI dependencies.
+## See Also
+
+- [Architecture](ARCHITECTURE.md)
+- [User Guide](USER_GUIDE.md)
+- [API Reference](API_REFERENCE.md)

@@ -73,3 +73,9 @@ FBX is not natively writable; use the GLB export plus the external CLI hook in `
 
 - Lighting presets: daylight, overcast forest, forge/torch.
 - Wireframe toggle, flat vs. smooth shading, grid toggle, snap-to-grid toggle + snap size.
+## See Also
+
+- [Architecture](ARCHITECTURE.md)
+- [Development Guide](DEVELOPMENT.md)
+- [API Reference](API_REFERENCE.md)
+- [README](../README.md)

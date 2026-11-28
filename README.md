@@ -104,10 +104,10 @@ godot --headless --check-only --script res://core/mesh_utils.gd
 
 ## Documentation
 
-- `docs/ARCHITECTURE.md` — folder layout, module boundaries, data flow.
-- `docs/USER_GUIDE.md` — detailed user guide.
-- `docs/DEVELOPMENT.md` — developer reference for extending the project.
-- `docs/API_REFERENCE.md` — core classes and methods.
+- [Architecture](docs/ARCHITECTURE.md) — folder layout, module boundaries, data flow.
+- [User Guide](docs/USER_GUIDE.md) — detailed usage walkthrough.
+- [Development](docs/DEVELOPMENT.md) — extending the project.
+- [API Reference](docs/API_REFERENCE.md) — core classes and methods.
 
 ---
 

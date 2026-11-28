@@ -75,3 +75,9 @@ User input (app/main.gd)
 - `MeshyPartData.parent_index` (default -1) defines the parent part.
 - Transforms are stored as **world-space** `Transform3D` for every part.
 - The viewport and exporters rebuild the node tree from `parent_index` and apply `global_transform`, letting Godot compute locals.
+## See Also
+
+- [User Guide](USER_GUIDE.md)
+- [Development Guide](DEVELOPMENT.md)
+- [API Reference](API_REFERENCE.md)
+- [README](../README.md)
