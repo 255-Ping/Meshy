@@ -454,45 +454,38 @@ func _generate_part():
 			# convert? Instead use a dummy ArrayMesh? We'll handle preview separately below
 			mesh = null
 	if t == "Empty Point":
-		viewport.set_preview_mesh(null, null)
-		# create marker node manually
-		var marker := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.1
-		sp.height = 0.2
-		marker.mesh = sp
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(0.9,0.9,0.2,0.6)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		marker.material_override = mat
-		if viewport.preview_node and is_instance_valid(viewport.preview_node):
-			viewport.preview_node.queue_free()
-		viewport.preview_node = marker
-		viewport.scene_root.add_child(marker)
-		marker.position = Vector3.ZERO
-		status_label.text = "Generated Empty Point (drag to move, then Add to Asset)"
+		var pd := MeshyPartData.new()
+		pd.part_name = "Empty Point"
+		pd.mesh = null
+		pd.transform = Transform3D(Basis(), Vector3(asset.parts.size() * 1.2, 0, 0))
+		pd.material_slot = 0
+		asset.add_part(pd)
+		viewport.clear_preview()
+		viewport.set_asset(asset)
+		viewport.select_part(asset.parts.size() - 1)
+		_refresh_asset_list()
+		_refresh_hierarchy()
+		_update_properties_from_selection()
+		status_label.text = "Generated Empty Point"
 		return
 	if mesh:
-		viewport.set_preview_mesh(mesh, material_slot.build_material())
-		status_label.text = "Generated " + t + " (drag to move, then Add to Asset)" 
+		var pd := MeshyPartData.new()
+		pd.part_name = t
+		pd.mesh = mesh
+		pd.transform = Transform3D(Basis(), Vector3(asset.parts.size() * 1.2, 0, 0))
+		pd.material_slot = 0
+		asset.add_part(pd)
+		viewport.clear_preview()
+		viewport.set_asset(asset)
+		viewport.select_part(asset.parts.size() - 1)
+		_refresh_asset_list()
+		_refresh_hierarchy()
+		_update_properties_from_selection()
+		status_label.text = "Generated " + t
+
 
 func _add_part_to_asset():
-	if viewport.preview_node == null or not is_instance_valid(viewport.preview_node):
-		status_label.text = "Generate a part first"
-		return
-	var pd := MeshyPartData.new()
-	pd.part_name = _current_part_type()
-	if viewport.preview_node.mesh:
-		pd.mesh = viewport.preview_node.mesh
-	pd.transform = viewport.get_preview_transform()
-	pd.material_slot = 0
-	asset.add_part(pd)
-	viewport.clear_preview()
-	viewport.set_asset(asset)
-	_refresh_asset_list()
-	_refresh_hierarchy()
-	status_label.text = "Added part. Total: " + str(asset.parts.size())
+	status_label.text = "Parts are added automatically on Generate"
 
 func _clear_parts():
 	asset.parts.clear()
@@ -831,6 +824,8 @@ func _refresh_hierarchy():
 func _on_hierarchy_selected():
 	var item = hierarchy_tree.get_selected()
 	if item == null:
+		return
+	if not item.has_meta("part_index"):
 		return
 	var idx = item.get_meta("part_index")
 	if idx == -1:

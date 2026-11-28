@@ -4,9 +4,11 @@ func _init():
 	var inst = scene.instantiate()
 	root.add_child(inst)
 	await process_frame
+	inst._generate_part()
 	await process_frame
+	inst._generate_part()
 	await process_frame
-	var tabs = inst.find_children("*", "TabContainer", true, false)
-	for t in tabs:
-		print("tab size=", t.size)
+	print("parts=", inst.asset.parts.size(), " nodes=", inst.viewport.part_nodes.size())
+	inst._refresh_hierarchy()
+	print("tree children=", inst.hierarchy_tree.get_root().get_child_count())
 	quit()
