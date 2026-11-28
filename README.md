@@ -16,8 +16,12 @@ It is designed with a **decoupled core** so that all domain logic (asset data mo
 - **Stylized texture generator**: paired albedo / roughness / height-normal maps with wood grain, stone bands, edge wear, moss/dirt tinting, pixelation, and quantized shading.
 - **Custom texture import**: PNG/JPG/WebP into albedo, roughness, or normal slots.
 - **Export pipeline**: glTF 2.0 (`.glb`/`.gltf`), Godot native (`.tres`/`.res`), custom Wavefront (`.obj` + `.mtl` + textures), collision mesh (ConcavePolygonShape3D), and an FBX hook (GLB + optional external CLI).
-- **Docks & windows**: movable/resizable/tabbed docks, dock layout editor with saveable presets, Export/Settings/Dock Layout windows.
+- **Docks & windows**: movable/resizable/tabbed docks (drag title bars to tab/reposition), dock layout editor with saveable presets, Export/Settings/Dock Layout windows.
 - **Undo/redo** for part moves.
+- **Project save/load** (`.tres`/`.res`).
+- **Grid snapping** (toggle + size; Shift = 1 unit, Shift+Ctrl = 5 units).
+- **Hierarchy** with parent/child parts and empty-point pivots.
+- **Selection outline** (bold yellow) and transform gizmo (translate + scale).
 
 ---
 
@@ -92,6 +96,7 @@ godot --headless --check-only --script res://core/mesh_utils.gd
 - UV mapping is **basic planar**; complex assets may need manual UVs.
 - Empty point parts are invisible pickable markers (not fully invisible meshes).
 - Undo/redo covers part moves only.
+- Rotate gizmo handle not yet implemented (rotation via Properties).
 - Single material override per part; multi-material sub-mesh slots are partial.
 - The in-editor `EditorPlugin` adapter is a thin stub and not yet validated in-editor.
 

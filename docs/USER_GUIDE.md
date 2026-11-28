@@ -11,6 +11,7 @@
 | Move part (ground plane) | Left-drag on part |
 | Move along axis | Left-drag on a gizmo arrow |
 | Scale along axis | Left-drag on a yellow scale handle |
+| Snap while dragging | Hold Shift (1 unit) or Shift+Ctrl (5 units) |
 
 ## Generating Parts
 
@@ -31,6 +32,9 @@
 
 ## Hierarchy
 
+- Empty Point parts are invisible pickable pivots for grouping.
+- Select a part, then Properties → Hierarchy to set a parent.
+
 - Parts can be parented: select a part, then in Properties → Hierarchy choose a parent (or None for root).
 - **Empty Point** parts are invisible markers useful as grouping pivots.
 - The **Parts** dock (bottom) shows an asset part list and a Hierarchy tree.
@@ -50,6 +54,10 @@ Use **File → Export Window**:
 - Options: scale factor, embed textures, generate collision (ConcavePolygonShape3D).
 
 FBX is not natively writable; use the GLB export plus the external CLI hook in `MeshyExporters.export_fbx_hook`.
+
+## Project Save/Load
+
+- File → Save Project / Load Project stores the whole asset (parts, transforms, materials) as a Godot resource.
 
 ## Docks & Windows
 
