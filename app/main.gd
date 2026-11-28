@@ -69,6 +69,9 @@ var prop_scale_z: SpinBox
 var prop_color: ColorPickerButton
 var prop_rough: SpinBox
 var prop_shape_opt: OptionButton
+var prop_empty_label: Label
+var prop_controls: Array = []
+var prop_folds: Array = []
 var prop_parent_opt: OptionButton
 var export_name: LineEdit
 var scale_spin: SpinBox
@@ -94,7 +97,6 @@ func _ready():
 	_build_layout()
 	_generate_part()
 	_update_viewport_material()
-	_apply_default_tooltips(self)
 	if not dock_presets.has("Default"):
 		_save_dock_preset("Default")
 	_update_viewport_material()
@@ -472,24 +474,6 @@ func _build_viewport_dock(vbox: VBoxContainer):
 	viewport.part_moved.connect(_on_part_moved)
 	viewport.part_selected.connect(_on_part_selected)
 
-func _apply_default_tooltips(node: Node):
-	if node is Button or node is SpinBox or node is OptionButton or node is CheckBox or node is LineEdit or node is ColorPickerButton or node is ItemList or node is Tree:
-		var c: Control = node
-		if c.tooltip_text == "":
-			var desc := ""
-			if c is Button:
-				desc = c.text
-			elif c.get_parent() is HBoxContainer:
-				for sib in c.get_parent().get_children():
-					if sib is Label and sib != c:
-						desc = sib.text
-						break
-			if desc == "":
-				desc = c.get_class()
-			c.tooltip_text = desc
-	for ch in node.get_children():
-		_apply_default_tooltips(ch)
-
 func _add_section(vbox: VBoxContainer, title: String):
 	var lbl := Label.new()
 	lbl.text = "— " + title + " —"
@@ -627,7 +611,7 @@ func _generate_texture():
 	params.pixelate = pix_check.button_pressed
 	params.pixel_size = int(pix_size.value)
 	params.quantize_steps = int(quant_spin.value)
-	params.seed = randi() % 100000
+	params.rng_seed = randi() % 100000
 	var res := MeshyTextureGenerator.generate(params)
 	var albedo_tex := ImageTexture.create_from_image(res["albedo"])
 	var rough_tex := ImageTexture.create_from_image(res["roughness"])
@@ -718,9 +702,11 @@ func _on_part_moved(index: int, xf: Transform3D):
 		redo_stack.clear()
 
 func _on_part_selected(index: int):
-	status_label.text = "Selected part " + str(index)
+	if index >= 0:
+		status_label.text = "Selected part " + str(index)
+	else:
+		status_label.text = "No selection"
 	_update_properties_from_selection()
-	_update_parent_dropdown()
 
 func _build_tools_dock(vbox: VBoxContainer):
 	_add_section(vbox, "Part Generator")
@@ -795,80 +781,113 @@ func _build_tools_dock(vbox: VBoxContainer):
 	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
 
 func _build_properties_dock(vbox: VBoxContainer):
-	_add_section(vbox, "Selection")
+	prop_empty_label = Label.new()
+	prop_empty_label.text = "Select a part"
+	prop_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(prop_empty_label)
+
+	# Selection label
 	prop_selection_label = Label.new()
 	prop_selection_label.text = "No selection"
 	vbox.add_child(prop_selection_label)
 
-	_add_section(vbox, "Transform")
-	prop_pos_x = _spin(vbox, "Pos X", -1000, 1000, 0, 0.1)
-	prop_pos_y = _spin(vbox, "Pos Y", -1000, 1000, 0, 0.1)
-	prop_pos_z = _spin(vbox, "Pos Z", -1000, 1000, 0, 0.1)
-	prop_rot_y = _spin(vbox, "Rot Y", -360, 360, 0, 1)
-	prop_scale_x = _spin(vbox, "Scale X", 0.01, 10, 1, 0.01)
-	prop_scale_y = _spin(vbox, "Scale Y", 0.01, 10, 1, 0.01)
-	prop_scale_z = _spin(vbox, "Scale Z", 0.01, 10, 1, 0.01)
+	# Transform foldable
+	var t_fold := FoldableContainer.new()
+	t_fold.title = "Transform"
+	vbox.add_child(t_fold)
+	var t_box := VBoxContainer.new()
+	t_fold.add_child(t_box)
+	prop_pos_x = _spin(t_box, "Pos X", -1000, 1000, 0, 0.1)
+	prop_controls.append(prop_pos_x.get_parent())
+	prop_pos_y = _spin(t_box, "Pos Y", -1000, 1000, 0, 0.1)
+	prop_controls.append(prop_pos_y.get_parent())
+	prop_pos_z = _spin(t_box, "Pos Z", -1000, 1000, 0, 0.1)
+	prop_controls.append(prop_pos_z.get_parent())
+	prop_rot_y = _spin(t_box, "Rot Y", -360, 360, 0, 1)
+	prop_controls.append(prop_rot_y.get_parent())
+	prop_scale_x = _spin(t_box, "Scale X", 0.01, 10, 1, 0.01)
+	prop_controls.append(prop_scale_x.get_parent())
+	prop_scale_y = _spin(t_box, "Scale Y", 0.01, 10, 1, 0.01)
+	prop_controls.append(prop_scale_y.get_parent())
+	prop_scale_z = _spin(t_box, "Scale Z", 0.01, 10, 1, 0.01)
+	prop_controls.append(prop_scale_z.get_parent())
 	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale_x, prop_scale_y, prop_scale_z]:
 		sb.value_changed.connect(_on_property_changed)
 
-	_add_section(vbox, "Hierarchy")
-	prop_parent_opt = OptionButton.new()
-	prop_parent_opt.add_item("None (root)", 0)
-	prop_parent_opt.item_selected.connect(_on_parent_changed)
-	vbox.add_child(prop_parent_opt)
-
-	_add_section(vbox, "Material")
+	# Material foldable
+	var m_fold := FoldableContainer.new()
+	m_fold.title = "Material"
+	vbox.add_child(m_fold)
+	var m_box := VBoxContainer.new()
+	m_fold.add_child(m_box)
 	prop_color = ColorPickerButton.new()
-	prop_color.color_changed.connect(func(c):
-		material_slot.albedo_color = c
-		_update_viewport_material()
-	)
-	vbox.add_child(prop_color)
-	prop_rough = _spin(vbox, "Roughness", 0.0, 1.0, 0.85, 0.05)
-	prop_rough.value_changed.connect(func(v):
-		material_slot.roughness = v
-		_update_viewport_material()
-	)
+	prop_controls.append(prop_color)
+	m_box.add_child(prop_color)
+	prop_rough = _spin(m_box, "Roughness", 0.0, 1.0, 0.85, 0.05)
+	prop_controls.append(prop_rough.get_parent())
 	var imp_alb := Button.new()
 	imp_alb.text = "Import Albedo"
 	imp_alb.pressed.connect(func(): _import_texture("albedo"))
-	vbox.add_child(imp_alb)
+	m_box.add_child(imp_alb)
 	var imp_nrm := Button.new()
 	imp_nrm.text = "Import Normal"
 	imp_nrm.pressed.connect(func(): _import_texture("normal"))
-	vbox.add_child(imp_nrm)
+	m_box.add_child(imp_nrm)
 	var gen_tex := Button.new()
 	gen_tex.text = "Generate Texture"
 	gen_tex.pressed.connect(_generate_texture)
-	vbox.add_child(gen_tex)
+	m_box.add_child(gen_tex)
 
-	_add_section(vbox, "Shape")
+	# Texture generator foldable
+	var tex_fold := FoldableContainer.new()
+	tex_fold.title = "Texture"
+	vbox.add_child(tex_fold)
+	var tex_box := VBoxContainer.new()
+	tex_fold.add_child(tex_box)
+	tex_style = OptionButton.new()
+	tex_style.add_item("wood")
+	tex_style.add_item("stone")
+	tex_box.add_child(tex_style)
+	base_color_btn = ColorPickerButton.new()
+	base_color_btn.color = Color(0.45, 0.28, 0.15)
+	tex_box.add_child(base_color_btn)
+	accent_color_btn = ColorPickerButton.new()
+	accent_color_btn.color = Color(0.25, 0.16, 0.08)
+	tex_box.add_child(accent_color_btn)
+	wear_spin = _spin(tex_box, "Wear", 0.0, 1.0, 0.35, 0.05)
+	moss_spin = _spin(tex_box, "Moss", 0.0, 1.0, 0.25, 0.05)
+	dirt_spin = _spin(tex_box, "Dirt", 0.0, 1.0, 0.2, 0.05)
+	grain_spin = _spin(tex_box, "Grain", 1.0, 20.0, 6.0, 0.5)
+	pix_check = CheckBox.new()
+	pix_check.text = "Pixelate"
+	tex_box.add_child(pix_check)
+	pix_size = _spin(tex_box, "Pixel Size", 1, 16, 4, 1)
+	quant_spin = _spin(tex_box, "Quantize", 0, 16, 0, 1)
+	tex_size_opt = OptionButton.new()
+	for sz in [128, 256, 512]:
+		tex_size_opt.add_item(str(sz))
+	tex_size_opt.select(1)
+	tex_box.add_child(tex_size_opt)
+	var gentex_btn := Button.new()
+	gentex_btn.text = "Generate Texture"
+	gentex_btn.pressed.connect(_generate_texture)
+	tex_box.add_child(gentex_btn)
+
+	# Shape foldable
+	var s_fold := FoldableContainer.new()
+	s_fold.title = "Shape"
+	vbox.add_child(s_fold)
+	var s_box := VBoxContainer.new()
+	s_fold.add_child(s_box)
 	prop_shape_opt = OptionButton.new()
 	for t in ["Plank", "Beam", "Stone Block", "Log", "Post", "Crate", "Shield", "Torch", "Empty Point"]:
 		prop_shape_opt.add_item(t)
-	vbox.add_child(prop_shape_opt)
+	prop_controls.append(prop_shape_opt)
+	s_box.add_child(prop_shape_opt)
 	var regen := Button.new()
 	regen.text = "Regenerate Shape"
 	regen.pressed.connect(_regenerate_selected_shape)
-	vbox.add_child(regen)
-
-func _build_hierarchy_dock(vbox: VBoxContainer):
-	_add_section(vbox, "Hierarchy")
-	hierarchy_tree = Tree.new()
-	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hierarchy_tree.custom_minimum_size = Vector2(0, 30)
-	hierarchy_tree.item_selected.connect(_on_hierarchy_selected)
-	vbox.add_child(hierarchy_tree)
-
-func _build_asset_parts_dock(vbox: VBoxContainer):
-	_add_section(vbox, "Asset Parts")
-	asset_parts_list = ItemList.new()
-	asset_parts_list.custom_minimum_size = Vector2(0, 30)
-	vbox.add_child(asset_parts_list)
-	var refresh := Button.new()
-	refresh.text = "Refresh List"
-	refresh.pressed.connect(_refresh_asset_list)
-	vbox.add_child(refresh)
+	s_box.add_child(regen)
 
 func _build_bottom_dock(vbox: VBoxContainer):
 	# legacy combined (kept for compatibility)
@@ -960,21 +979,42 @@ func _redo():
 	status_label.text = "Redo"
 
 func _update_properties_from_selection():
+	var has_sel := (viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size()) or (viewport.selected_preview and viewport.preview_node and is_instance_valid(viewport.preview_node))
+	if not has_sel:
+		prop_empty_label.visible = true
+		prop_selection_label.text = "Select a part"
+		for c in prop_controls:
+			if is_instance_valid(c):
+				c.visible = false
+		for f in prop_folds:
+			if is_instance_valid(f):
+				f.visible = false
+		return
+	prop_empty_label.visible = false
+	for c in prop_controls:
+		if is_instance_valid(c):
+			c.visible = true
+	for f in prop_folds:
+		if is_instance_valid(f):
+			f.visible = true
 	if viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
 		prop_selection_label.text = "Part " + str(viewport.selected_index)
 		var xf = asset.parts[viewport.selected_index].transform
 		prop_pos_x.value = xf.origin.x
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
-		# scale approx
 		prop_scale_x.value = xf.basis.x.length()
 		prop_scale_y.value = xf.basis.y.length()
 		prop_scale_z.value = xf.basis.z.length()
-	else:
-		if viewport.preview_node and is_instance_valid(viewport.preview_node):
-			prop_selection_label.text = "Preview Part"
-		else:
-			prop_selection_label.text = "No selection"
+	elif viewport.selected_preview and viewport.preview_node and is_instance_valid(viewport.preview_node):
+		prop_selection_label.text = "Preview Part"
+		var xf = viewport.preview_node.transform
+		prop_pos_x.value = xf.origin.x
+		prop_pos_y.value = xf.origin.y
+		prop_pos_z.value = xf.origin.z
+		prop_scale_x.value = xf.basis.x.length()
+		prop_scale_y.value = xf.basis.y.length()
+		prop_scale_z.value = xf.basis.z.length()
 
 
 func _build_menubar(menubar: MenuBar):
@@ -1435,34 +1475,30 @@ func _open_dock_layout_window():
 	win.close_requested.connect(win.queue_free)
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
-func _on_parent_changed(_i):
-	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
+
+func _build_hierarchy_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Hierarchy")
+	hierarchy_tree = HierarchyTree.new()
+	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hierarchy_tree.custom_minimum_size = Vector2(0, 30)
+	hierarchy_tree.item_selected.connect(_on_hierarchy_selected)
+	hierarchy_tree.reparent_requested.connect(_on_reparent_requested)
+	vbox.add_child(hierarchy_tree)
+
+func _build_asset_parts_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Asset Parts")
+	asset_parts_list = ItemList.new()
+	asset_parts_list.custom_minimum_size = Vector2(0, 30)
+	vbox.add_child(asset_parts_list)
+	var refresh := Button.new()
+	refresh.text = "Refresh List"
+	refresh.pressed.connect(_refresh_asset_list)
+	vbox.add_child(refresh)
+
+func _on_reparent_requested(child_index: int, new_parent_index: int):
+	if child_index < 0 or child_index >= asset.parts.size():
 		return
-	var parent_choice := prop_parent_opt.selected
-	var new_parent := parent_choice - 1  # 0 = None (root) -> -1
-	asset.parts[viewport.selected_index].parent_index = new_parent
+	asset.parts[child_index].parent_index = new_parent_index
 	viewport.set_asset(asset)
 	_refresh_hierarchy()
-	status_label.text = "Parent updated"
-
-func _update_parent_dropdown():
-	if prop_parent_opt == null:
-		return
-	prop_parent_opt.clear()
-	prop_parent_opt.add_item("None (root)", 0)
-	for i in range(asset.parts.size()):
-		if i == viewport.selected_index:
-			continue
-		prop_parent_opt.add_item("Part " + str(i), i + 1)
-	# select current
-	var cur := -1
-	if viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
-		cur = asset.parts[viewport.selected_index].parent_index
-	if cur < 0:
-		prop_parent_opt.select(0)
-	else:
-		# find item with id cur+1
-		for j in range(prop_parent_opt.item_count):
-			if prop_parent_opt.get_item_id(j) == cur + 1:
-				prop_parent_opt.select(j)
-				break
+	status_label.text = "Reparented part " + str(child_index) + " to " + str(new_parent_index)

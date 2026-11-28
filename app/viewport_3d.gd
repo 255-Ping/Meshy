@@ -568,6 +568,7 @@ func deselect():
 	selected_index = -1
 	selected_preview = false
 	gizmo_root.visible = false
+	emit_signal("part_selected", -1)
 
 func get_selected_transform() -> Transform3D:
 	if selected_index >= 0 and selected_index < part_nodes.size():
