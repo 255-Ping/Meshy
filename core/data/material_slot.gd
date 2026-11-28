@@ -17,6 +17,7 @@ func build_material() -> StandardMaterial3D:
 	mat.roughness = roughness
 	mat.metallic = metallic
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if albedo_texture:
 		mat.albedo_texture = albedo_texture
 	if roughness_texture:

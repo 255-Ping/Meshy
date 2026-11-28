@@ -16,7 +16,7 @@ var point_lights: Array = []
 
 var orbit_yaw := 45.0
 var orbit_pitch := 30.0
-var orbit_distance := 4.0
+var orbit_distance := 2.6
 var pan_offset := Vector3.ZERO
 
 var wireframe_material: ShaderMaterial
@@ -116,7 +116,7 @@ void fragment() {
 	wireframe_material.shader = sh
 
 	highlight_material = StandardMaterial3D.new()
-	highlight_material.albedo_color = Color(1.0, 0.85, 0.2, 0.4)
+	highlight_material.albedo_color = Color(1.0, 0.8, 0.1, 0.2)
 	highlight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	highlight_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
@@ -719,10 +719,11 @@ func _add_outline(node: MeshInstance3D):
 	outline.mesh = node.mesh
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.9, 0.1, 1.0)
+	mat.albedo_color = Color(1.0, 0.85, 0.1, 0.35)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = false
 	outline.material_override = mat
-	outline.scale = Vector3.ONE * 1.05
+	outline.scale = Vector3.ONE * 1.02
 	node.add_child(outline)
 
 func _remove_outline(node: MeshInstance3D):

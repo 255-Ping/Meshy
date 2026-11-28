@@ -194,6 +194,12 @@ func _apply_theme():
 	scroll_style.corner_radius_bottom_right = 0
 	app_theme.set_stylebox("scroll", "VScrollBar", scroll_style)
 	app_theme.set_stylebox("scroll", "HScrollBar", scroll_style)
+	var grabber_style := StyleBoxFlat.new()
+	grabber_style.bg_color = accent
+	app_theme.set_stylebox("grabber", "VScrollBar", grabber_style)
+	app_theme.set_stylebox("grabber", "HScrollBar", grabber_style)
+	app_theme.set_stylebox("grabber_highlight", "VScrollBar", grabber_style)
+	app_theme.set_stylebox("grabber_pressed", "VScrollBar", grabber_style)
 
 	# MenuBar distinct background
 	var menubar_style := StyleBoxFlat.new()
@@ -256,7 +262,15 @@ func _build_layout():
 
 	var menubar := MenuBar.new()
 	menubar.prefer_global_menu = false
-	menubar.custom_minimum_size = Vector2(0, 26)
+	menubar.custom_minimum_size = Vector2(0, 28)
+	var mb_style := StyleBoxFlat.new()
+	mb_style.bg_color = Color(0.10, 0.11, 0.14)
+	mb_style.border_color = Color(0.78, 0.32, 0.12)
+	mb_style.border_width_bottom = 2
+	mb_style.content_margin_left = 6
+	mb_style.content_margin_top = 4
+	mb_style.content_margin_bottom = 4
+	menubar.add_theme_stylebox_override("normal", mb_style)
 	root_vbox.add_child(menubar)
 	_build_menubar(menubar)
 
@@ -285,11 +299,12 @@ func _build_layout():
 	center_region.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_region.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_region.custom_minimum_size = Vector2(0, 200)
+	center_region.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid_split.add_child(center_region)
 
 	bottom_region = _make_region()
 	bottom_region.custom_minimum_size = Vector2(0, 40)
-	bottom_region.size_flags_vertical = 0
+	bottom_region.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid_split.add_child(bottom_region)
 
 	right_region = _make_region()
@@ -309,6 +324,7 @@ func _build_layout():
 	_place_dock(hierarchy_dock_panel, left_region)
 	_place_dock(asset_parts_dock_panel, bottom_region)
 	_place_dock(viewport_dock_panel, center_region)
+	left_region.current_tab = 0
 
 	_apply_dock_visibility()
 
@@ -370,12 +386,54 @@ func _adjust_split_offsets():
 func _create_dock(title: String, builder: Callable) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.set_meta("dock_title", title)
+	if title == "Viewport":
+		panel.custom_minimum_size = Vector2(300, 200)
+		var vbox := VBoxContainer.new()
+		vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbox.add_theme_constant_override("separation", 6)
+		panel.add_child(vbox)
+		var title_bar := HBoxContainer.new()
+		vbox.add_child(title_bar)
+		vbox.move_child(title_bar, 0)
+		var lbl := Label.new()
+		lbl.text = title
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_bar.add_child(lbl)
+		var close_btn := Button.new()
+		close_btn.text = "\u00d7"
+		close_btn.focus_mode = Control.FOCUS_NONE
+		close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		close_btn.pressed.connect(func(p=panel):
+			if p.get_parent():
+				p.get_parent().remove_child(p)
+			p.visible = false
+			_update_all_region_tabs()
+		)
+		title_bar.add_child(close_btn)
+		title_bar.gui_input.connect(func(ev, p=panel, tb=title_bar, cb=close_btn):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				if cb.get_global_rect().has_point(tb.get_global_mouse_position()):
+					return
+				var preview := Label.new()
+				preview.text = p.get_meta("dock_title")
+				tb.force_drag(p, preview)
+		)
+		builder.call(vbox)
+		return panel
+	panel.custom_minimum_size = Vector2(220, 120)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	panel.add_child(scroll)
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
-	panel.add_child(vbox)
-	# Title bar (drag handle)
+	scroll.add_child(vbox)
 	var title_bar := HBoxContainer.new()
 	vbox.add_child(title_bar)
 	vbox.move_child(title_bar, 0)
@@ -384,7 +442,7 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_bar.add_child(lbl)
 	var close_btn := Button.new()
-	close_btn.text = "×"
+	close_btn.text = "\u00d7"
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	close_btn.pressed.connect(func(p=panel):
@@ -402,9 +460,9 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 			preview.text = p.get_meta("dock_title")
 			tb.force_drag(p, preview)
 	)
-
 	builder.call(vbox)
 	return panel
+
 
 func _apply_dock_preset(preset_name: String):
 	if not dock_presets.has(preset_name):
@@ -624,6 +682,7 @@ func _generate_texture():
 
 func _import_texture(slot: String):
 	var dialog := FileDialog.new()
+	dialog.force_native = true
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.filters = PackedStringArray(["*.png ; PNG", "*.jpg ; JPG", "*.jpeg ; JPEG", "*.webp ; WebP"])
@@ -709,75 +768,84 @@ func _on_part_selected(index: int):
 	_update_properties_from_selection()
 
 func _build_tools_dock(vbox: VBoxContainer):
-	_add_section(vbox, "Part Generator")
+	# Part Generator
+	var gen_fold := FoldableContainer.new()
+	gen_fold.title = "Part Generator"
+	vbox.add_child(gen_fold)
+	var gen := VBoxContainer.new()
+	gen_fold.add_child(gen)
 	part_type_option = OptionButton.new()
 	for t in ["Plank", "Beam", "Stone Block", "Log", "Post", "Crate", "Shield", "Torch", "Empty Point"]:
 		part_type_option.add_item(t)
-	vbox.add_child(part_type_option)
+	gen.add_child(part_type_option)
 
-	size_x = _spin(vbox, "Size X", 0.1, 50.0, 1.0, 0.1)
-	size_y = _spin(vbox, "Size Y", 0.1, 50.0, 0.12, 0.1)
-	size_z = _spin(vbox, "Size Z", 0.1, 50.0, 0.3, 0.1)
-	bevel_spin = _spin(vbox, "Bevel", 0.0, 0.2, 0.03, 0.01)
-	seg_spin = _spin(vbox, "Segments", 3, 24, 8, 1)
-	radius_spin = _spin(vbox, "Radius", 0.05, 10.0, 0.12, 0.01)
-	length_spin = _spin(vbox, "Length", 0.1, 50.0, 1.0, 0.1)
+	size_x = _spin(gen, "Size X", 0.1, 50.0, 1.0, 0.1)
+	size_y = _spin(gen, "Size Y", 0.1, 50.0, 0.12, 0.1)
+	size_z = _spin(gen, "Size Z", 0.1, 50.0, 0.3, 0.1)
+	bevel_spin = _spin(gen, "Bevel", 0.0, 0.2, 0.03, 0.01)
+	seg_spin = _spin(gen, "Segments", 3, 24, 8, 1)
+	radius_spin = _spin(gen, "Radius", 0.05, 10.0, 0.12, 0.01)
+	length_spin = _spin(gen, "Length", 0.1, 50.0, 1.0, 0.1)
 
 	var gen_btn := Button.new()
 	gen_btn.text = "Generate Part"
-	gen_btn.tooltip_text = "Generate a mesh from current parameters"
 	gen_btn.pressed.connect(_generate_part)
-	vbox.add_child(gen_btn)
+	gen.add_child(gen_btn)
 
 	var add_btn := Button.new()
 	add_btn.text = "Add to Asset"
-	add_btn.tooltip_text = "Add the current preview part to the asset"
 	add_btn.pressed.connect(_add_part_to_asset)
-	vbox.add_child(add_btn)
+	gen.add_child(add_btn)
 
 	var clear_btn := Button.new()
 	clear_btn.text = "Clear Asset"
-	clear_btn.tooltip_text = "Remove all parts from the asset"
 	clear_btn.pressed.connect(_clear_parts)
-	vbox.add_child(clear_btn)
+	gen.add_child(clear_btn)
 
-	_add_section(vbox, "Transforms")
+	# Transforms
+	var tf_fold := FoldableContainer.new()
+	tf_fold.title = "Transforms"
+	vbox.add_child(tf_fold)
+	var tf := VBoxContainer.new()
+	tf_fold.add_child(tf)
 	var scale_btn := Button.new()
 	scale_btn.text = "Scale x2"
-	scale_btn.tooltip_text = "Double the scale of selected/preview part"
 	scale_btn.pressed.connect(_scale_current)
-	vbox.add_child(scale_btn)
+	tf.add_child(scale_btn)
 	var mirror_btn := Button.new()
 	mirror_btn.text = "Mirror X"
-	mirror_btn.tooltip_text = "Mirror the part along X axis"
 	mirror_btn.pressed.connect(_mirror_current)
-	vbox.add_child(mirror_btn)
+	tf.add_child(mirror_btn)
 
-	_add_section(vbox, "Viewport")
+	# Viewport
+	var vp_fold := FoldableContainer.new()
+	vp_fold.title = "Viewport"
+	vbox.add_child(vp_fold)
+	var vp := VBoxContainer.new()
+	vp_fold.add_child(vp)
 	lighting_opt = OptionButton.new()
 	for l in ["daylight", "overcast", "forge"]:
 		lighting_opt.add_item(l)
 	lighting_opt.item_selected.connect(func(i): viewport.set_lighting_preset(lighting_opt.get_item_text(i)))
-	vbox.add_child(lighting_opt)
+	vp.add_child(lighting_opt)
 	wire_check = CheckBox.new()
 	wire_check.text = "Wireframe"
 	wire_check.toggled.connect(func(v): viewport.set_wireframe(v))
-	vbox.add_child(wire_check)
+	vp.add_child(wire_check)
 	flat_check = CheckBox.new()
 	flat_check.text = "Flat Shaded"
 	flat_check.toggled.connect(func(v): viewport.set_flat_shaded(v))
-	vbox.add_child(flat_check)
+	vp.add_child(flat_check)
 	grid_check = CheckBox.new()
 	grid_check.text = "Grid"
 	grid_check.button_pressed = true
 	grid_check.toggled.connect(func(v): viewport.set_grid(v))
-	vbox.add_child(grid_check)
-
+	vp.add_child(grid_check)
 	snap_check = CheckBox.new()
 	snap_check.text = "Snap to Grid"
 	snap_check.toggled.connect(func(v): viewport.snap_enabled = v)
-	vbox.add_child(snap_check)
-	var snap_spin := _spin(vbox, "Snap Size", 0.01, 2.0, 0.25, 0.01)
+	vp.add_child(snap_check)
+	var snap_spin := _spin(vp, "Snap Size", 0.01, 2.0, 0.25, 0.01)
 	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
 
 func _build_properties_dock(vbox: VBoxContainer):
@@ -833,11 +901,6 @@ func _build_properties_dock(vbox: VBoxContainer):
 	imp_nrm.text = "Import Normal"
 	imp_nrm.pressed.connect(func(): _import_texture("normal"))
 	m_box.add_child(imp_nrm)
-	var gen_tex := Button.new()
-	gen_tex.text = "Generate Texture"
-	gen_tex.pressed.connect(_generate_texture)
-	m_box.add_child(gen_tex)
-
 	# Texture generator foldable
 	var tex_fold := FoldableContainer.new()
 	tex_fold.title = "Texture"
@@ -854,7 +917,7 @@ func _build_properties_dock(vbox: VBoxContainer):
 	accent_color_btn = ColorPickerButton.new()
 	accent_color_btn.color = Color(0.25, 0.16, 0.08)
 	tex_box.add_child(accent_color_btn)
-	wear_spin = _spin(tex_box, "Wear", 0.0, 1.0, 0.35, 0.05)
+	wear_spin = _spin(tex_box, "Wear", 0.0, 1.0, 0.12, 0.05)
 	moss_spin = _spin(tex_box, "Moss", 0.0, 1.0, 0.25, 0.05)
 	dirt_spin = _spin(tex_box, "Dirt", 0.0, 1.0, 0.2, 0.05)
 	grain_spin = _spin(tex_box, "Grain", 1.0, 20.0, 6.0, 0.5)
@@ -1477,17 +1540,21 @@ func _open_dock_layout_window():
 
 
 func _build_hierarchy_dock(vbox: VBoxContainer):
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_add_section(vbox, "Hierarchy")
 	hierarchy_tree = HierarchyTree.new()
 	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hierarchy_tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hierarchy_tree.custom_minimum_size = Vector2(0, 30)
 	hierarchy_tree.item_selected.connect(_on_hierarchy_selected)
 	hierarchy_tree.reparent_requested.connect(_on_reparent_requested)
 	vbox.add_child(hierarchy_tree)
 
 func _build_asset_parts_dock(vbox: VBoxContainer):
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_add_section(vbox, "Asset Parts")
 	asset_parts_list = ItemList.new()
+	asset_parts_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	asset_parts_list.custom_minimum_size = Vector2(0, 30)
 	vbox.add_child(asset_parts_list)
 	var refresh := Button.new()

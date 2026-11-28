@@ -46,7 +46,7 @@ static func generate(p: Params) -> Dictionary:
 				var band: float = 0.5 + 0.5 * sin((uv.y + n2 * 0.2) * p.band_scale * TAU)
 				col = col.lerp(p.accent_color, band * 0.5)
 			# wear lightens
-			col = col.lerp(Color(0.75, 0.7, 0.65), wear_mask * 0.6)
+			col = col.lerp(Color(0.55, 0.5, 0.45), wear_mask * 0.35)
 			# moss
 			col = col.lerp(p.moss_color, moss_mask)
 			# dirt
