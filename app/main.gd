@@ -92,6 +92,8 @@ func _ready():
 	_build_layout()
 	_generate_part()
 	_update_viewport_material()
+	if not dock_presets.has("Default"):
+		_save_dock_preset("Default")
 	_update_viewport_material()
 
 func _apply_theme():
@@ -188,6 +190,51 @@ func _apply_theme():
 	app_theme.set_stylebox("scroll", "VScrollBar", scroll_style)
 	app_theme.set_stylebox("scroll", "HScrollBar", scroll_style)
 
+	# MenuBar distinct background
+	var menubar_style := StyleBoxFlat.new()
+	menubar_style.bg_color = Color(0.05, 0.06, 0.08)
+	menubar_style.border_color = Color(0.22, 0.23, 0.26)
+	menubar_style.border_width_bottom = 1
+	menubar_style.content_margin_left = 4
+	menubar_style.content_margin_right = 4
+	menubar_style.content_margin_top = 2
+	menubar_style.content_margin_bottom = 2
+	app_theme.set_stylebox("normal", "MenuBar", menubar_style)
+	app_theme.set_stylebox("hover", "MenuBar", menubar_style)
+	app_theme.set_stylebox("pressed", "MenuBar", menubar_style)
+
+	# PopupMenu sharp
+	var popup_style := StyleBoxFlat.new()
+	popup_style.bg_color = Color(0.10, 0.11, 0.13)
+	popup_style.border_color = Color(0.22, 0.23, 0.26)
+	popup_style.border_width_left = 1
+	popup_style.border_width_top = 1
+	popup_style.border_width_right = 1
+	popup_style.border_width_bottom = 1
+	app_theme.set_stylebox("panel", "PopupMenu", popup_style)
+	app_theme.set_color("font_color", "PopupMenu", text)
+
+	# Window (popup windows) sharp + themed
+	var window_style := StyleBoxFlat.new()
+	window_style.bg_color = Color(0.10, 0.11, 0.13)
+	window_style.border_color = Color(0.22, 0.23, 0.26)
+	window_style.border_width_left = 1
+	window_style.border_width_top = 1
+	window_style.border_width_right = 1
+	window_style.border_width_bottom = 1
+	app_theme.set_stylebox("embedded_border", "Window", window_style)
+	app_theme.set_stylebox("panel", "Window", window_style)
+	app_theme.set_color("title_color", "Window", text)
+	app_theme.set_color("title_outline_modulate", "Window", Color(0,0,0,0))
+	app_theme.set_font_size("title_font_size", "Window", 13)
+	app_theme.set_color("font_hover_color", "PopupMenu", Color(1,1,1))
+	app_theme.set_font_size("font_size", "PopupMenu", 13)
+	var popup_hover := StyleBoxFlat.new()
+	popup_hover.bg_color = Color(0.78, 0.32, 0.12, 0.35)
+	app_theme.set_stylebox("hover", "PopupMenu", popup_hover)
+	app_theme.set_constant("v_separation", "PopupMenu", 2)
+	app_theme.set_color("font_color", "Label", text)
+
 	self.theme = app_theme
 	# background
 	var bg_rect := ColorRect.new()
@@ -204,6 +251,7 @@ func _build_layout():
 
 	var menubar := MenuBar.new()
 	menubar.prefer_global_menu = false
+	menubar.custom_minimum_size = Vector2(0, 26)
 	root_vbox.add_child(menubar)
 	_build_menubar(menubar)
 
@@ -353,23 +401,45 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 	builder.call(vbox)
 	return panel
 
-func _apply_dock_layout(_preset_name: String):
-	# Reparent all docks to default regions
-	_place_dock(left_dock_panel, left_region)
-	_place_dock(right_dock_panel, right_region)
-	_place_dock(hierarchy_dock_panel, left_region)
-	_place_dock(asset_parts_dock_panel, bottom_region)
-	_place_dock(viewport_dock_panel, center_region)
-	for region in [left_region, right_region, bottom_region, center_region]:
-		_update_region_tabs(region)
-
-func _save_dock_preset(preset_name: String):
-	var preset := {}
+func _apply_dock_preset(preset_name: String):
+	if not dock_presets.has(preset_name):
+		status_label.text = "Preset not found: " + preset_name
+		return
+	var preset = dock_presets[preset_name]
+	var region_map = {"Left": left_region, "Right": right_region, "Bottom": bottom_region, "Center": center_region}
 	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
 		var t = panel.get_meta("dock_title")
-		preset[t] = {"visible": panel.visible}
+		if not preset.has(t):
+			continue
+		var info = preset[t]
+		var rname = info.get("region", "Center")
+		var reg = region_map.get(rname, center_region)
+		if info.get("visible", true):
+			_place_dock(panel, reg)
+		else:
+			if panel.get_parent():
+				panel.get_parent().remove_child(panel)
+	_update_all_region_tabs()
+	status_label.text = "Loaded preset: " + preset_name
+
+func _save_dock_preset(preset_name: String):
+	if preset_name.strip_edges() == "":
+		status_label.text = "Preset name required"
+		return
+	var preset := {}
+	var region_names = {left_region: "Left", right_region: "Right", bottom_region: "Bottom", center_region: "Center"}
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+		var t = panel.get_meta("dock_title")
+		var rname = "Center"
+		for reg in region_names:
+			if panel.get_parent() == reg:
+				rname = region_names[reg]
+				break
+		preset[t] = {"region": rname, "visible": panel.get_parent() != null}
 	dock_presets[preset_name] = preset
 	_save_presets_to_disk()
+	status_label.text = "Saved preset: " + preset_name
+
 
 func _load_presets_from_disk():
 	var path := OS.get_user_data_dir().path_join("dock_presets.json")
@@ -929,7 +999,6 @@ func _build_menubar(menubar: MenuBar):
 	docks_menu.name = "Docks"
 	docks_menu.title = "Docks"
 	docks_menu.add_item("Dock Layout Editor", 500)
-	docks_menu.add_item("Save Dock Preset", 501)
 	docks_menu.add_item("Load Default Preset", 502)
 	docks_menu.id_pressed.connect(_on_menu_id)
 	menubar.add_child(docks_menu)
@@ -983,10 +1052,8 @@ func _on_menu_id(id: int):
 			grid_check.button_pressed = not grid_check.button_pressed
 		500:
 			_open_dock_layout_window()
-		501:
-			_save_dock_preset("UserPreset")
 		502:
-			_apply_dock_layout("Default")
+			_apply_dock_preset("Default")
 
 func _open_save_project_dialog():
 	var dlg := FileDialog.new()
@@ -1029,12 +1096,65 @@ func _open_load_project_dialog():
 func _open_export_window():
 	var win := Window.new()
 	win.title = "Export"
-	win.size = Vector2i(420, 360)
+	win.borderless = true
+	win.unresizable = false
 	add_child(win)
+	win.size = Vector2i(420, 360)
+	win.min_size = Vector2i(420, 360)
+	var bg := PanelContainer.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.add_child(bg)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(root_vbox)
+	var title_bar := HBoxContainer.new()
+	root_vbox.add_child(title_bar)
+	var title_lbl := Label.new()
+	title_lbl.text = win.title
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_bar.add_child(title_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "\u00d7"
+	close_btn.pressed.connect(win.queue_free)
+	title_bar.add_child(close_btn)
+	title_bar.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			win.start_drag()
+	)
+	# resize handle
+	var resize_handle := Button.new()
+	resize_handle.text = "↘"
+	resize_handle.focus_mode = Control.FOCUS_NONE
+	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	resize_handle.offset_left = -24
+	resize_handle.offset_top = -24
+	resize_handle.offset_right = 0
+	resize_handle.offset_bottom = 0
+	resize_handle.custom_minimum_size = Vector2(24, 24)
+	win.add_child(resize_handle)
+	var resizing := [false]
+	var start_size := Vector2i.ZERO
+	var start_mouse := Vector2.ZERO
+	resize_handle.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				resizing[0] = true
+				start_size = win.size
+				start_mouse = ev.global_position
+			else:
+				resizing[0] = false
+		elif ev is InputEventMouseMotion and resizing[0]:
+			var delta = ev.global_position - start_mouse
+			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
+			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
+			win.size = new_size
+	)
+
 	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
-	win.add_child(vbox)
+	root_vbox.add_child(vbox)
 	var name_edit := LineEdit.new()
 	name_edit.text = export_name.text if export_name else "viking_prop"
 	vbox.add_child(name_edit)
@@ -1077,31 +1197,176 @@ func _open_export_window():
 	)
 	vbox.add_child(btn_tres)
 	win.close_requested.connect(win.queue_free)
-	win.popup_centered()
+	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_settings_window():
 	var win := Window.new()
 	win.title = "Settings"
-	win.size = Vector2i(360, 240)
+	win.borderless = true
+	win.unresizable = false
 	add_child(win)
+	win.size = Vector2i(360, 240)
+	win.min_size = Vector2i(360, 240)
+	var bg := PanelContainer.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.add_child(bg)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(root_vbox)
+	var title_bar := HBoxContainer.new()
+	root_vbox.add_child(title_bar)
+	var title_lbl := Label.new()
+	title_lbl.text = win.title
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_bar.add_child(title_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "\u00d7"
+	close_btn.pressed.connect(win.queue_free)
+	title_bar.add_child(close_btn)
+	title_bar.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			win.start_drag()
+	)
+	# resize handle
+	var resize_handle := Button.new()
+	resize_handle.text = "↘"
+	resize_handle.focus_mode = Control.FOCUS_NONE
+	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	resize_handle.offset_left = -24
+	resize_handle.offset_top = -24
+	resize_handle.offset_right = 0
+	resize_handle.offset_bottom = 0
+	resize_handle.custom_minimum_size = Vector2(24, 24)
+	win.add_child(resize_handle)
+	var resizing := [false]
+	var start_size := Vector2i.ZERO
+	var start_mouse := Vector2.ZERO
+	resize_handle.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				resizing[0] = true
+				start_size = win.size
+				start_mouse = ev.global_position
+			else:
+				resizing[0] = false
+		elif ev is InputEventMouseMotion and resizing[0]:
+			var delta = ev.global_position - start_mouse
+			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
+			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
+			win.size = new_size
+	)
+
 	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	win.add_child(vbox)
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 6)
+	root_vbox.add_child(vbox)
 	var lbl := Label.new()
 	lbl.text = "Preferences (placeholder)"
 	vbox.add_child(lbl)
 	win.close_requested.connect(win.queue_free)
-	win.popup_centered()
+	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_dock_layout_window():
 	var win := Window.new()
 	win.title = "Dock Layout"
-	win.size = Vector2i(420, 360)
+	win.borderless = true
+	win.unresizable = false
 	add_child(win)
+	win.size = Vector2i(460, 420)
+	win.min_size = Vector2i(460, 420)
+	var bg := PanelContainer.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.add_child(bg)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(root_vbox)
+	var title_bar := HBoxContainer.new()
+	root_vbox.add_child(title_bar)
+	var title_lbl := Label.new()
+	title_lbl.text = win.title
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_bar.add_child(title_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "\u00d7"
+	close_btn.pressed.connect(win.queue_free)
+	title_bar.add_child(close_btn)
+	title_bar.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			win.start_drag()
+	)
+	# resize handle
+	var resize_handle := Button.new()
+	resize_handle.text = "↘"
+	resize_handle.focus_mode = Control.FOCUS_NONE
+	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	resize_handle.offset_left = -24
+	resize_handle.offset_top = -24
+	resize_handle.offset_right = 0
+	resize_handle.offset_bottom = 0
+	resize_handle.custom_minimum_size = Vector2(24, 24)
+	win.add_child(resize_handle)
+	var resizing := [false]
+	var start_size := Vector2i.ZERO
+	var start_mouse := Vector2.ZERO
+	resize_handle.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				resizing[0] = true
+				start_size = win.size
+				start_mouse = ev.global_position
+			else:
+				resizing[0] = false
+		elif ev is InputEventMouseMotion and resizing[0]:
+			var delta = ev.global_position - start_mouse
+			var new_size = start_size + Vector2i(int(delta.x), int(delta.y))
+			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
+			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
+			win.size = new_size
+	)
+
 	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
-	win.add_child(vbox)
+	root_vbox.add_child(vbox)
+
+	# Preset selector
+	var preset_row := HBoxContainer.new()
+	vbox.add_child(preset_row)
+	var preset_opt := OptionButton.new()
+	preset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preset_row.add_child(preset_opt)
+	var refresh_presets := func():
+		preset_opt.clear()
+		for name in dock_presets.keys():
+			preset_opt.add_item(name)
+	refresh_presets.call()
+	var load_btn := Button.new()
+	load_btn.text = "Load"
+	load_btn.pressed.connect(func():
+		if preset_opt.item_count > 0:
+			_apply_dock_preset(preset_opt.get_item_text(preset_opt.selected))
+	)
+	preset_row.add_child(load_btn)
+
+	# Save preset row
+	var save_row := HBoxContainer.new()
+	vbox.add_child(save_row)
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = "New preset name"
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_row.add_child(name_edit)
+	var save_btn := Button.new()
+	save_btn.text = "Save"
+	save_btn.pressed.connect(func():
+		var nm = name_edit.text.strip_edges()
+		if nm != "":
+			_save_dock_preset(nm)
+			refresh_presets.call()
+	)
+	save_row.add_child(save_btn)
+
+	# Per-dock placement
 	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
 		var row := HBoxContainer.new()
 		vbox.add_child(row)
@@ -1122,17 +1387,16 @@ func _open_dock_layout_window():
 		var opt := OptionButton.new()
 		for rname in ["Left", "Right", "Bottom", "Center"]:
 			opt.add_item(rname)
-		# set current region
 		var regions = [left_region, right_region, bottom_region, center_region]
-		var cur_idx := 4
+		var cur_idx := 3
 		for i in range(regions.size()):
 			if panel.get_parent() == regions[i]:
 				cur_idx = i
 				break
 		if panel.get_parent() == null:
-			# use last_region
+			var lr = panel.get_meta("last_region", center_region)
 			for i in range(regions.size()):
-				if panel.get_meta("last_region", null) == regions[i]:
+				if lr == regions[i]:
 					cur_idx = i
 					break
 		opt.select(cur_idx)
@@ -1141,12 +1405,9 @@ func _open_dock_layout_window():
 			var regs = [left_region, right_region, bottom_region, center_region]
 			_place_dock(p, regs[i])
 		)
-	var save_btn := Button.new()
-	save_btn.text = "Save Preset 'UserPreset'"
-	save_btn.pressed.connect(func(): _save_dock_preset("UserPreset"))
-	vbox.add_child(save_btn)
+
 	win.close_requested.connect(win.queue_free)
-	win.popup_centered()
+	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _on_parent_changed(_i):
 	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
