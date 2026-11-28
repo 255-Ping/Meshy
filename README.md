@@ -1,0 +1,111 @@
+# Meshy
+
+**Meshy** is a standalone Godot 4 desktop application for building stylized, low-poly, modular 3D props and structures in a Valheim-inspired chunky silhouette / weathered material style.
+
+It is designed with a **decoupled core** so that all domain logic (asset data model, mesh builders, texture generators/importers, exporters) lives in `core/` and can be reused later by an in-editor `EditorPlugin` wrapper without duplicating logic.
+
+---
+
+## Features
+
+- **Standalone desktop app** with a dockable panel layout, project save/load, and responsive window behavior.
+- **3D viewport** with orbit/pan/zoom camera, grid, wireframe toggle, flat vs. smooth shading, and lighting presets (daylight, overcast forest, forge/torch).
+- **Modular primitives**: plank, beam, stone block, log, post, crate, shield, torch, empty point (grouping node).
+- **Part hierarchy**: parts can be parented to other parts; transforms are world-space and preserved on export.
+- **Selection & gizmo**: click to select, drag to move on the ground plane; X/Y/Z translation handles; scale handles; move snapping to grid.
+- **Stylized texture generator**: paired albedo / roughness / height-normal maps with wood grain, stone bands, edge wear, moss/dirt tinting, pixelation, and quantized shading.
+- **Custom texture import**: PNG/JPG/WebP into albedo, roughness, or normal slots.
+- **Export pipeline**: glTF 2.0 (`.glb`/`.gltf`), Godot native (`.tres`/`.res`), custom Wavefront (`.obj` + `.mtl` + textures), collision mesh (ConcavePolygonShape3D), and an FBX hook (GLB + optional external CLI).
+- **Docks & windows**: movable/resizable/tabbed docks, dock layout editor with saveable presets, Export/Settings/Dock Layout windows.
+- **Undo/redo** for part moves.
+
+---
+
+## Requirements
+
+- **Godot 4.2+** (developed and tested on 4.7.2).
+- Desktop platform (Linux/Windows/macOS). Uses the Forward+ renderer.
+
+The engine binary used during development:
+```
+Godot_v4.7.2-stable_linux.x86_64
+```
+
+---
+
+## Quick Start
+
+1. Open this folder as a project in the Godot editor (`project.godot`).
+2. Press **F5** (or run the main scene `res://app/main.tscn`).
+3. The standalone app window opens.
+
+Headless syntax check of a script:
+```
+godot --headless --check-only --script res://core/mesh_utils.gd
+```
+
+---
+
+## Basic Usage
+
+1. **Generate** a part in the *Tools* dock (choose type, set dimensions, click **Generate Part**). A preview appears in the viewport; drag it to position.
+2. **Add to Asset** to commit the preview as a part. Repeat for more parts.
+3. **Select** parts by clicking them in the viewport or the *Hierarchy* tree.
+4. **Move** parts with the mouse (ground-plane drag) or the X/Y/Z gizmo handles; scale via the yellow scale handles.
+5. **Edit properties** in the *Properties* dock (transform, material color, roughness, textures, shape).
+6. **Generate Texture** in the Properties dock to create stylized maps; use **Import Albedo/Normal** for custom images.
+7. **Export** via *File → Export Window* (GLB, OBJ, TRES) with scale/embed/collision options.
+8. **Save/Load Project** via *File → Save/Load Project* (Godot `.tres` resource).
+
+### Viewport controls
+
+| Action | Input |
+|---|---|
+| Orbit | Left-drag on empty space |
+| Pan | Middle-drag |
+| Zoom | Mouse wheel |
+| Select part | Left-click on part |
+| Move part | Left-drag on part / gizmo arrow |
+| Snap (if enabled) | Automatic during drag |
+
+### Dock layout
+
+- Docks are resizable by dragging their split edges.
+- *Docks → Dock Layout Editor* lets you show/hide docks, move a dock to any region (Left/Right/Top/Bottom/Center), and save/load presets.
+- Multiple docks in one region become tabs.
+
+---
+
+## Export Notes
+
+- **GLB/GLTF**: written with `GLTFDocument`/`GLTFState`; textures embedded or extracted based on options.
+- **TRES**: saves the `ArrayMesh` (plus optional separate collision `.res`).
+- **OBJ**: writes `.obj`, `.mtl`, and texture PNGs.
+- **FBX**: Godot cannot write FBX natively; use *Export GLB* plus the optional external CLI hook in `MeshyExporters.export_fbx_hook`.
+- **Axis/scale**: scale factor option; geometry is authored Y-up.
+
+---
+
+## Limitations & Edge Cases
+
+- Bevel is implemented as **corner truncation** (truncated box), not a full edge chamfer.
+- UV mapping is **basic planar**; complex assets may need manual UVs.
+- Empty point parts are invisible pickable markers (not fully invisible meshes).
+- Undo/redo covers part moves only.
+- Single material override per part; multi-material sub-mesh slots are partial.
+- The in-editor `EditorPlugin` adapter is a thin stub and not yet validated in-editor.
+
+---
+
+## Documentation
+
+- `docs/ARCHITECTURE.md` — folder layout, module boundaries, data flow.
+- `docs/USER_GUIDE.md` — detailed user guide.
+- `docs/DEVELOPMENT.md` — developer reference for extending the project.
+- `docs/API_REFERENCE.md` — core classes and methods.
+
+---
+
+## License
+
+MIT (or your chosen license). See `LICENSE` if present.

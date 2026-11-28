@@ -1,0 +1,13 @@
+# Godot
+.godot/
+*.tmp
+*.import
+export.cfg
+export_presets.cfg
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Agent (local commands, not tracked)
+/agent/

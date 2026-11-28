@@ -1,0 +1,1158 @@
+extends Control
+
+var viewport: MeshyViewport
+var asset: MeshyAssetData
+var material_slot: MeshyMaterialSlot
+
+# UI refs
+var part_type_option: OptionButton
+var size_x: SpinBox
+var size_y: SpinBox
+var size_z: SpinBox
+var bevel_spin: SpinBox
+var seg_spin: SpinBox
+var radius_spin: SpinBox
+var length_spin: SpinBox
+
+var tex_style: OptionButton
+var base_color_btn: ColorPickerButton
+var accent_color_btn: ColorPickerButton
+var wear_spin: SpinBox
+var moss_spin: SpinBox
+var dirt_spin: SpinBox
+var grain_spin: SpinBox
+var pix_check: CheckBox
+var pix_size: SpinBox
+var quant_spin: SpinBox
+var tex_size_opt: OptionButton
+
+var lighting_opt: OptionButton
+var wire_check: CheckBox
+var flat_check: CheckBox
+var grid_check: CheckBox
+var snap_check: CheckBox
+
+var status_label: Label
+var left_region: DockRegion
+var center_region: DockRegion
+var right_region: DockRegion
+var top_region: DockRegion
+var bottom_region: DockRegion
+var viewport_dock_panel: PanelContainer
+var hierarchy_dock_panel: PanelContainer
+var asset_parts_dock_panel: PanelContainer
+var center_container: VBoxContainer
+var left_dock_container: VBoxContainer
+var right_dock_container: VBoxContainer
+var bottom_dock_container: VBoxContainer
+var left_dock_panel: PanelContainer
+var right_dock_panel: PanelContainer
+var bottom_dock_panel: PanelContainer
+var dock_presets: Dictionary = {}
+var selected_property_part: int = -1
+var undo_stack: Array = []
+var redo_stack: Array = []
+var asset_parts_list: ItemList
+var hierarchy_tree: Tree
+var prop_selection_label: Label
+var prop_pos_x: SpinBox
+var prop_pos_y: SpinBox
+var prop_pos_z: SpinBox
+var prop_rot_y: SpinBox
+var prop_scale: SpinBox
+var prop_color: ColorPickerButton
+var prop_rough: SpinBox
+var prop_shape_opt: OptionButton
+var prop_parent_opt: OptionButton
+var export_name: LineEdit
+var scale_spin: SpinBox
+var embed_check: CheckBox
+var collision_check: CheckBox
+
+func _ready():
+	asset = MeshyAssetData.new()
+	asset.asset_name = "VikingProp"
+	material_slot = MeshyMaterialSlot.new()
+	material_slot.slot_name = "Wood"
+	asset.add_material_slot(material_slot)
+
+	_load_presets_from_disk()
+	export_name = LineEdit.new()
+	export_name.text = "viking_prop"
+	scale_spin = SpinBox.new()
+	scale_spin.value = 1.0
+	embed_check = CheckBox.new()
+	embed_check.button_pressed = true
+	collision_check = CheckBox.new()
+	_apply_theme()
+	_build_layout()
+	_generate_part()
+	_update_viewport_material()
+	_update_viewport_material()
+
+func _apply_theme():
+	var app_theme := Theme.new()
+	var bg := Color(0.07, 0.08, 0.10)
+	var panel_bg := Color(0.10, 0.11, 0.13)
+	var accent := Color(0.78, 0.32, 0.12)
+	var text := Color(0.88, 0.88, 0.90)
+	var _muted := Color(0.5, 0.52, 0.55)
+
+	# PanelContainer
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = panel_bg
+	panel_style.border_color = Color(0.22, 0.23, 0.26)
+	panel_style.border_width_left = 1
+	panel_style.border_width_top = 1
+	panel_style.border_width_right = 1
+	panel_style.border_width_bottom = 1
+	panel_style.corner_radius_top_left = 0
+	panel_style.corner_radius_top_right = 0
+	panel_style.corner_radius_bottom_left = 0
+	panel_style.corner_radius_bottom_right = 0
+	panel_style.content_margin_left = 10
+	panel_style.content_margin_right = 10
+	panel_style.content_margin_top = 10
+	panel_style.content_margin_bottom = 10
+	app_theme.set_stylebox("panel", "PanelContainer", panel_style)
+
+	# Buttons
+	var btn_normal := StyleBoxFlat.new()
+	btn_normal.bg_color = Color(0.14, 0.15, 0.18)
+	btn_normal.border_color = Color(0.25, 0.26, 0.30)
+	btn_normal.border_width_left = 1
+	btn_normal.border_width_top = 1
+	btn_normal.border_width_right = 1
+	btn_normal.border_width_bottom = 1
+	btn_normal.corner_radius_top_left = 0
+	btn_normal.corner_radius_top_right = 0
+	btn_normal.corner_radius_bottom_left = 0
+	btn_normal.corner_radius_bottom_right = 0
+	btn_normal.content_margin_left = 8
+	btn_normal.content_margin_right = 8
+	btn_normal.content_margin_top = 4
+	btn_normal.content_margin_bottom = 4
+	var btn_hover := btn_normal.duplicate()
+	btn_hover.bg_color = Color(0.28, 0.29, 0.34)
+	var btn_pressed := btn_normal.duplicate()
+	btn_pressed.bg_color = accent.darkened(0.3)
+	app_theme.set_stylebox("normal", "Button", btn_normal)
+	app_theme.set_stylebox("hover", "Button", btn_hover)
+	app_theme.set_stylebox("pressed", "Button", btn_pressed)
+	app_theme.set_color("font_color", "Button", text)
+	app_theme.set_color("font_hover_color", "Button", Color(1,1,1))
+	app_theme.set_color("font_pressed_color", "Button", Color(1,1,1))
+
+	# Labels
+	app_theme.set_color("font_color", "Label", text)
+	app_theme.set_font_size("font_size", "Label", 13)
+
+	# SpinBox / LineEdit
+	var input_style := StyleBoxFlat.new()
+	input_style.bg_color = Color(0.1, 0.11, 0.13)
+	input_style.corner_radius_top_left = 0
+	input_style.corner_radius_top_right = 0
+	input_style.corner_radius_bottom_left = 0
+	input_style.corner_radius_bottom_right = 0
+	input_style.content_margin_left = 6
+	input_style.content_margin_right = 6
+	app_theme.set_stylebox("normal", "LineEdit", input_style)
+	app_theme.set_stylebox("normal", "SpinBox", input_style)
+	app_theme.set_color("font_color", "LineEdit", text)
+	app_theme.set_color("font_color", "SpinBox", text)
+
+	# OptionButton
+	app_theme.set_stylebox("normal", "OptionButton", btn_normal)
+	app_theme.set_stylebox("hover", "OptionButton", btn_hover)
+	app_theme.set_stylebox("pressed", "OptionButton", btn_pressed)
+	app_theme.set_color("font_color", "OptionButton", text)
+
+	# MenuBar
+	app_theme.set_color("font_color", "MenuBar", text)
+	app_theme.set_color("font_color", "PopupMenu", text)
+
+	# CheckBox
+	app_theme.set_color("font_color", "CheckBox", text)
+
+	# ScrollContainer / scrollbars
+	var scroll_style := StyleBoxFlat.new()
+	scroll_style.bg_color = Color(0.2, 0.21, 0.24)
+	scroll_style.corner_radius_top_left = 0
+	scroll_style.corner_radius_top_right = 0
+	scroll_style.corner_radius_bottom_left = 0
+	scroll_style.corner_radius_bottom_right = 0
+	app_theme.set_stylebox("scroll", "VScrollBar", scroll_style)
+	app_theme.set_stylebox("scroll", "HScrollBar", scroll_style)
+
+	self.theme = app_theme
+	# background
+	var bg_rect := ColorRect.new()
+	bg_rect.color = bg
+	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_rect.z_index = -10
+	add_child(bg_rect)
+	move_child(bg_rect, 0)
+
+func _build_layout():
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(root_vbox)
+
+	var menubar := MenuBar.new()
+	menubar.prefer_global_menu = false
+	root_vbox.add_child(menubar)
+	_build_menubar(menubar)
+
+	# Root split: left | middle | right
+	var main_split := HSplitContainer.new()
+	main_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(main_split)
+
+	left_region = _make_region()
+	main_split.add_child(left_region)
+
+	var mid_split := VSplitContainer.new()
+	mid_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_split.add_child(mid_split)
+
+	var top_mid_split := VSplitContainer.new()
+	top_mid_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_split.add_child(top_mid_split)
+
+	top_region = _make_region()
+	top_mid_split.add_child(top_region)
+
+	center_region = _make_region()
+	top_mid_split.add_child(center_region)
+
+	bottom_region = _make_region()
+	mid_split.add_child(bottom_region)
+
+	right_region = _make_region()
+	main_split.add_child(right_region)
+
+	# Create docks
+	left_dock_panel = _create_dock("Tools", _build_tools_dock)
+	right_dock_panel = _create_dock("Properties", _build_properties_dock)
+	hierarchy_dock_panel = _create_dock("Hierarchy", _build_hierarchy_dock)
+	asset_parts_dock_panel = _create_dock("Asset Parts", _build_asset_parts_dock)
+	viewport_dock_panel = _create_dock("Viewport", _build_viewport_dock)
+
+	# Default placement
+	_place_dock(left_dock_panel, left_region)
+	_place_dock(right_dock_panel, right_region)
+	_place_dock(hierarchy_dock_panel, bottom_region)
+	_place_dock(asset_parts_dock_panel, bottom_region)
+	_place_dock(viewport_dock_panel, center_region)
+
+	_apply_dock_visibility()
+
+	# Status bar
+	var status_bar := HBoxContainer.new()
+	status_bar.custom_minimum_size = Vector2(0, 22)
+	root_vbox.add_child(status_bar)
+	status_label = Label.new()
+	status_label.text = "Ready"
+	status_bar.add_child(status_label)
+
+func _make_region() -> DockRegion:
+	var tc := DockRegion.new()
+	tc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tc.drag_to_rearrange_enabled = true
+	tc.tabs_visible = false
+	return tc
+
+func _place_dock(panel: PanelContainer, region: TabContainer):
+	if panel.get_parent():
+		panel.get_parent().remove_child(panel)
+	region.add_child(panel)
+	var idx: int = panel.get_index()
+	region.set_tab_title(idx, panel.get_meta("dock_title"))
+	_update_region_tabs(region)
+
+func _update_region_tabs(region: TabContainer):
+	region.tabs_visible = region.get_child_count() > 1
+
+func _update_all_region_tabs():
+	for r in [left_region, right_region, top_region, bottom_region, center_region]:
+		_update_region_tabs(r)
+
+func _apply_dock_visibility():
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+		var t = panel.get_meta("dock_title")
+		var preset = dock_presets.get("Default", {})
+		if preset.has(t):
+			panel.visible = preset[t].get("visible", true)
+		else:
+			panel.visible = true
+
+func _create_dock(title: String, builder: Callable) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.set_meta("dock_title", title)
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+	# Title bar (drag handle)
+	var title_bar := HBoxContainer.new()
+	vbox.add_child(title_bar)
+	vbox.move_child(title_bar, 0)
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_bar.add_child(lbl)
+	var close_btn := Button.new()
+	close_btn.text = "×"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	close_btn.pressed.connect(func(p=panel):
+		if p.get_parent():
+			p.get_parent().remove_child(p)
+		p.visible = false
+		_update_all_region_tabs()
+	)
+	title_bar.add_child(close_btn)
+	title_bar.gui_input.connect(func(ev, p=panel, tb=title_bar, cb=close_btn):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			if cb.get_global_rect().has_point(tb.get_global_mouse_position()):
+				return
+			var preview := Label.new()
+			preview.text = p.get_meta("dock_title")
+			tb.force_drag(p, preview)
+	)
+
+	builder.call(vbox)
+	return panel
+
+func _apply_dock_layout(_preset_name: String):
+	# Reparent all docks to default regions
+	_place_dock(left_dock_panel, left_region)
+	_place_dock(right_dock_panel, right_region)
+	_place_dock(hierarchy_dock_panel, bottom_region)
+	_place_dock(asset_parts_dock_panel, bottom_region)
+	_place_dock(viewport_dock_panel, center_region)
+	for region in [left_region, right_region, bottom_region, center_region, top_region]:
+		_update_region_tabs(region)
+
+func _save_dock_preset(preset_name: String):
+	var preset := {}
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+		var t = panel.get_meta("dock_title")
+		preset[t] = {"visible": panel.visible}
+	dock_presets[preset_name] = preset
+	_save_presets_to_disk()
+
+func _load_presets_from_disk():
+	var path := OS.get_user_data_dir().path_join("dock_presets.json")
+	if not FileAccess.file_exists(path):
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	var txt := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if parsed is Dictionary:
+		dock_presets = parsed
+
+func _save_presets_to_disk():
+	var path := OS.get_user_data_dir().path_join("dock_presets.json")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(dock_presets))
+		f.close()
+
+func _build_viewport_dock(vbox: VBoxContainer):
+	viewport = MeshyViewport.new()
+	viewport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	viewport.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(viewport)
+	viewport.part_moved.connect(_on_part_moved)
+	viewport.part_selected.connect(_on_part_selected)
+
+func _add_section(vbox: VBoxContainer, title: String):
+	var lbl := Label.new()
+	lbl.text = "— " + title + " —"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(lbl)
+
+func _spin(parent, label: String, minv: float, maxv: float, defaultv: float, step: float) -> SpinBox:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var lbl := Label.new()
+	lbl.text = label
+	lbl.custom_minimum_size = Vector2(90, 0)
+	row.add_child(lbl)
+	var sb := SpinBox.new()
+	sb.min_value = minv
+	sb.max_value = maxv
+	sb.step = step
+	sb.value = defaultv
+	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sb)
+	return sb
+
+func _on_part_type_changed(_i):
+	pass
+
+func _current_part_type() -> String:
+	return part_type_option.get_item_text(part_type_option.selected)
+
+func _generate_part():
+	var mesh: ArrayMesh = null
+	var t := _current_part_type()
+	var sx := size_x.value
+	var sy := size_y.value
+	var sz := size_z.value
+	var bevel := bevel_spin.value
+	match t:
+		"Plank":
+			mesh = MeshyPrimitiveBuilders.plank(Vector3(sx, sy, sz), bevel)
+		"Beam":
+			mesh = MeshyPrimitiveBuilders.beam(Vector3(sx, sy, sz), bevel)
+		"Stone Block":
+			mesh = MeshyPrimitiveBuilders.stone_block(Vector3(sx, sy, sz), bevel)
+		"Log":
+			mesh = MeshyPrimitiveBuilders.log(length_spin.value, radius_spin.value, int(seg_spin.value))
+		"Post":
+			mesh = MeshyPrimitiveBuilders.post(length_spin.value, radius_spin.value, int(seg_spin.value))
+		"Crate":
+			mesh = MeshyPrimitiveBuilders.crate(Vector3(sx, sy, sz), bevel)
+		"Shield":
+			mesh = MeshyPrimitiveBuilders.shield(radius_spin.value, size_z.value)
+		"Torch":
+			mesh = MeshyPrimitiveBuilders.torch(length_spin.value, radius_spin.value)
+		"Empty Point":
+			var sphere := SphereMesh.new()
+			sphere.radius = 0.1
+			sphere.height = 0.2
+			# store marker mesh in a temp var? mesh can be sphere
+			mesh = ArrayMesh.new()
+			# convert? Instead use a dummy ArrayMesh? We'll handle preview separately below
+			mesh = null
+	if t == "Empty Point":
+		viewport.set_preview_mesh(null, null)
+		# create marker node manually
+		var marker := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.1
+		sp.height = 0.2
+		marker.mesh = sp
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(0.9,0.9,0.2,0.6)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		marker.material_override = mat
+		if viewport.preview_node and is_instance_valid(viewport.preview_node):
+			viewport.preview_node.queue_free()
+		viewport.preview_node = marker
+		viewport.scene_root.add_child(marker)
+		marker.position = Vector3.ZERO
+		status_label.text = "Generated Empty Point (drag to move, then Add to Asset)"
+		return
+	if mesh:
+		viewport.set_preview_mesh(mesh, material_slot.build_material())
+		status_label.text = "Generated " + t + " (drag to move, then Add to Asset)" 
+
+func _add_part_to_asset():
+	if viewport.preview_node == null or not is_instance_valid(viewport.preview_node):
+		status_label.text = "Generate a part first"
+		return
+	var pd := MeshyPartData.new()
+	pd.part_name = _current_part_type()
+	if viewport.preview_node.mesh:
+		pd.mesh = viewport.preview_node.mesh
+	pd.transform = viewport.get_preview_transform()
+	pd.material_slot = 0
+	asset.add_part(pd)
+	viewport.clear_preview()
+	viewport.set_asset(asset)
+	_refresh_asset_list()
+	_refresh_hierarchy()
+	status_label.text = "Added part. Total: " + str(asset.parts.size())
+
+func _clear_parts():
+	asset.parts.clear()
+	viewport.clear_parts()
+	viewport.set_asset(asset)
+	_refresh_asset_list()
+	_refresh_hierarchy()
+	status_label.text = "Parts cleared"
+
+func _scale_current():
+	if viewport.preview_node and is_instance_valid(viewport.preview_node):
+		viewport.preview_node.transform = Transform3D(viewport.preview_node.transform.basis.scaled(Vector3(2,2,2)), viewport.preview_node.transform.origin)
+	elif viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
+		var node = viewport.part_nodes[viewport.selected_index]
+		node.transform = Transform3D(node.transform.basis.scaled(Vector3(2,2,2)), node.transform.origin)
+		asset.parts[viewport.selected_index].transform = node.transform
+	status_label.text = "Scaled" 
+
+func _mirror_current():
+	if viewport.preview_node and is_instance_valid(viewport.preview_node):
+		var b: Basis = viewport.preview_node.transform.basis
+		b.x = -b.x
+		viewport.preview_node.transform.basis = b
+	elif viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
+		var node = viewport.part_nodes[viewport.selected_index]
+		var b: Basis = node.transform.basis
+		b.x = -b.x
+		node.transform.basis = b
+		asset.parts[viewport.selected_index].transform = node.transform
+	status_label.text = "Mirrored" 
+
+func _generate_texture():
+	var params := MeshyTextureGenerator.Params.new()
+	params.texture_size = int(tex_size_opt.get_item_text(tex_size_opt.selected))
+	params.style = tex_style.get_item_text(tex_style.selected)
+	params.base_color = base_color_btn.color
+	params.accent_color = accent_color_btn.color
+	params.wear_amount = wear_spin.value
+	params.moss_amount = moss_spin.value
+	params.dirt_amount = dirt_spin.value
+	params.grain_scale = grain_spin.value
+	params.pixelate = pix_check.button_pressed
+	params.pixel_size = int(pix_size.value)
+	params.quantize_steps = int(quant_spin.value)
+	params.seed = randi() % 100000
+	var res := MeshyTextureGenerator.generate(params)
+	var albedo_tex := ImageTexture.create_from_image(res["albedo"])
+	var rough_tex := ImageTexture.create_from_image(res["roughness"])
+	var normal_tex := ImageTexture.create_from_image(res["normal"])
+	material_slot.albedo_texture = albedo_tex
+	material_slot.roughness_texture = rough_tex
+	material_slot.normal_texture = normal_tex
+	_update_viewport_material()
+	status_label.text = "Texture generated"
+
+func _import_texture(slot: String):
+	var dialog := FileDialog.new()
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.filters = PackedStringArray(["*.png ; PNG", "*.jpg ; JPG", "*.jpeg ; JPEG", "*.webp ; WebP"])
+	dialog.file_selected.connect(func(path):
+		var tex := MeshyTextureImporter.import_image(path)
+		if tex == null:
+			status_label.text = "Import failed: " + path
+			return
+		match slot:
+			"albedo":
+				material_slot.albedo_texture = tex
+			"roughness":
+				material_slot.roughness_texture = tex
+			"normal":
+				material_slot.normal_texture = tex
+		_update_viewport_material()
+		status_label.text = "Imported " + slot
+		dialog.queue_free()
+	)
+	add_child(dialog)
+	dialog.popup_centered_ratio(0.6)
+
+func _update_viewport_material():
+	var mat := material_slot.build_material()
+	viewport.apply_material(mat)
+	if viewport.preview_node and is_instance_valid(viewport.preview_node):
+		viewport.preview_node.material_override = mat
+	for n in viewport.part_nodes:
+		if is_instance_valid(n):
+			n.material_override = mat
+
+func _export(fmt: String):
+	if viewport.preview_node and is_instance_valid(viewport.preview_node):
+		var pd := MeshyPartData.new()
+		pd.part_name = "Preview"
+		pd.mesh = viewport.preview_node.mesh
+		pd.transform = viewport.get_preview_transform()
+		pd.material_slot = 0
+		asset.add_part(pd)
+	if asset.parts.is_empty():
+		status_label.text = "Nothing to export"
+		return
+	asset.asset_name = export_name.text
+	var opts: MeshyExportOptions = MeshyExportOptions.new()
+	opts.scale_factor = scale_spin.value
+	opts.embed_textures = embed_check.button_pressed
+	opts.separate_textures = not embed_check.button_pressed
+	opts.generate_collision = collision_check.button_pressed
+	opts.output_name = export_name.text
+	var base := OS.get_user_data_dir().path_join("exports")
+	DirAccess.make_dir_recursive_absolute(base)
+	var path := ""
+	match fmt:
+		"glb":
+			path = base.path_join(export_name.text + ".glb")
+			var err: int = MeshyExporters.export_gltf(asset, opts, path)
+			status_label.text = "GLB export: " + str(err) + " -> " + path
+		"gltf":
+			path = base.path_join(export_name.text + ".gltf")
+			var err: int = MeshyExporters.export_gltf(asset, opts, path)
+			status_label.text = "GLTF export: " + str(err) + " -> " + path
+		"obj":
+			path = base.path_join(export_name.text + ".obj")
+			var err: int = MeshyExporters.export_obj(asset, opts, path)
+			status_label.text = "OBJ export: " + str(err) + " -> " + path
+		"tres":
+			path = base.path_join(export_name.text + ".tres")
+			var err: int = MeshyExporters.export_tres(asset, opts, path)
+			status_label.text = "TRES export: " + str(err) + " -> " + path
+
+func _on_part_moved(index: int, xf: Transform3D):
+	if index >= 0 and index < asset.parts.size():
+		var prev = asset.parts[index].transform
+		asset.parts[index].transform = xf
+		undo_stack.append({"index": index, "prev": prev, "new": xf})
+		redo_stack.clear()
+
+func _on_part_selected(index: int):
+	status_label.text = "Selected part " + str(index)
+	_update_properties_from_selection()
+	_update_parent_dropdown()
+
+func _build_tools_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Part Generator")
+	part_type_option = OptionButton.new()
+	for t in ["Plank", "Beam", "Stone Block", "Log", "Post", "Crate", "Shield", "Torch", "Empty Point"]:
+		part_type_option.add_item(t)
+	vbox.add_child(part_type_option)
+
+	size_x = _spin(vbox, "Size X", 0.1, 5.0, 1.0, 0.05)
+	size_y = _spin(vbox, "Size Y", 0.1, 5.0, 0.12, 0.05)
+	size_z = _spin(vbox, "Size Z", 0.1, 5.0, 0.3, 0.05)
+	bevel_spin = _spin(vbox, "Bevel", 0.0, 0.2, 0.03, 0.01)
+	seg_spin = _spin(vbox, "Segments", 3, 24, 8, 1)
+	radius_spin = _spin(vbox, "Radius", 0.05, 2.0, 0.12, 0.01)
+	length_spin = _spin(vbox, "Length", 0.1, 5.0, 1.0, 0.05)
+
+	var gen_btn := Button.new()
+	gen_btn.text = "Generate Part"
+	gen_btn.tooltip_text = "Generate a mesh from current parameters"
+	gen_btn.pressed.connect(_generate_part)
+	vbox.add_child(gen_btn)
+
+	var add_btn := Button.new()
+	add_btn.text = "Add to Asset"
+	add_btn.tooltip_text = "Add the current preview part to the asset"
+	add_btn.pressed.connect(_add_part_to_asset)
+	vbox.add_child(add_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "Clear Asset"
+	clear_btn.tooltip_text = "Remove all parts from the asset"
+	clear_btn.pressed.connect(_clear_parts)
+	vbox.add_child(clear_btn)
+
+	_add_section(vbox, "Transforms")
+	var scale_btn := Button.new()
+	scale_btn.text = "Scale x2"
+	scale_btn.tooltip_text = "Double the scale of selected/preview part"
+	scale_btn.pressed.connect(_scale_current)
+	vbox.add_child(scale_btn)
+	var mirror_btn := Button.new()
+	mirror_btn.text = "Mirror X"
+	mirror_btn.tooltip_text = "Mirror the part along X axis"
+	mirror_btn.pressed.connect(_mirror_current)
+	vbox.add_child(mirror_btn)
+
+	_add_section(vbox, "Viewport")
+	lighting_opt = OptionButton.new()
+	for l in ["daylight", "overcast", "forge"]:
+		lighting_opt.add_item(l)
+	lighting_opt.item_selected.connect(func(i): viewport.set_lighting_preset(lighting_opt.get_item_text(i)))
+	vbox.add_child(lighting_opt)
+	wire_check = CheckBox.new()
+	wire_check.text = "Wireframe"
+	wire_check.toggled.connect(func(v): viewport.set_wireframe(v))
+	vbox.add_child(wire_check)
+	flat_check = CheckBox.new()
+	flat_check.text = "Flat Shaded"
+	flat_check.toggled.connect(func(v): viewport.set_flat_shaded(v))
+	vbox.add_child(flat_check)
+	grid_check = CheckBox.new()
+	grid_check.text = "Grid"
+	grid_check.button_pressed = true
+	grid_check.toggled.connect(func(v): viewport.set_grid(v))
+	vbox.add_child(grid_check)
+
+	snap_check = CheckBox.new()
+	snap_check.text = "Snap to Grid"
+	snap_check.toggled.connect(func(v): viewport.snap_enabled = v)
+	vbox.add_child(snap_check)
+	var snap_spin := _spin(vbox, "Snap Size", 0.01, 2.0, 0.25, 0.01)
+	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
+
+func _build_properties_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Selection")
+	prop_selection_label = Label.new()
+	prop_selection_label.text = "No selection"
+	vbox.add_child(prop_selection_label)
+
+	_add_section(vbox, "Transform")
+	prop_pos_x = _spin(vbox, "Pos X", -100, 100, 0, 0.01)
+	prop_pos_y = _spin(vbox, "Pos Y", -100, 100, 0, 0.01)
+	prop_pos_z = _spin(vbox, "Pos Z", -100, 100, 0, 0.01)
+	prop_rot_y = _spin(vbox, "Rot Y", -360, 360, 0, 1)
+	prop_scale = _spin(vbox, "Scale", 0.01, 10, 1, 0.01)
+	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale]:
+		sb.value_changed.connect(_on_property_changed)
+
+	_add_section(vbox, "Hierarchy")
+	prop_parent_opt = OptionButton.new()
+	prop_parent_opt.add_item("None (root)", 0)
+	prop_parent_opt.item_selected.connect(_on_parent_changed)
+	vbox.add_child(prop_parent_opt)
+
+	_add_section(vbox, "Material")
+	prop_color = ColorPickerButton.new()
+	prop_color.color_changed.connect(func(c):
+		material_slot.albedo_color = c
+		_update_viewport_material()
+	)
+	vbox.add_child(prop_color)
+	prop_rough = _spin(vbox, "Roughness", 0.0, 1.0, 0.85, 0.05)
+	prop_rough.value_changed.connect(func(v):
+		material_slot.roughness = v
+		_update_viewport_material()
+	)
+	var imp_alb := Button.new()
+	imp_alb.text = "Import Albedo"
+	imp_alb.pressed.connect(func(): _import_texture("albedo"))
+	vbox.add_child(imp_alb)
+	var imp_nrm := Button.new()
+	imp_nrm.text = "Import Normal"
+	imp_nrm.pressed.connect(func(): _import_texture("normal"))
+	vbox.add_child(imp_nrm)
+	var gen_tex := Button.new()
+	gen_tex.text = "Generate Texture"
+	gen_tex.pressed.connect(_generate_texture)
+	vbox.add_child(gen_tex)
+
+	_add_section(vbox, "Shape")
+	prop_shape_opt = OptionButton.new()
+	for t in ["Plank", "Beam", "Stone Block", "Log", "Post", "Crate", "Shield", "Torch", "Empty Point"]:
+		prop_shape_opt.add_item(t)
+	vbox.add_child(prop_shape_opt)
+	var regen := Button.new()
+	regen.text = "Regenerate Shape"
+	regen.pressed.connect(_regenerate_selected_shape)
+	vbox.add_child(regen)
+
+func _build_hierarchy_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Hierarchy")
+	hierarchy_tree = Tree.new()
+	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hierarchy_tree.item_selected.connect(_on_hierarchy_selected)
+	vbox.add_child(hierarchy_tree)
+
+func _build_asset_parts_dock(vbox: VBoxContainer):
+	_add_section(vbox, "Asset Parts")
+	asset_parts_list = ItemList.new()
+	asset_parts_list.custom_minimum_size = Vector2(0, 100)
+	vbox.add_child(asset_parts_list)
+	var refresh := Button.new()
+	refresh.text = "Refresh List"
+	refresh.pressed.connect(_refresh_asset_list)
+	vbox.add_child(refresh)
+
+func _build_bottom_dock(vbox: VBoxContainer):
+	# legacy combined (kept for compatibility)
+	_build_hierarchy_dock(vbox)
+	_build_asset_parts_dock(vbox)
+
+func _on_property_changed(_v):
+	_apply_properties_to_selection()
+
+func _apply_properties_to_selection():
+	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
+		# preview
+		if viewport.preview_node and is_instance_valid(viewport.preview_node):
+			var xf: Transform3D = viewport.preview_node.transform
+			xf.origin = Vector3(prop_pos_x.value, prop_pos_y.value, prop_pos_z.value)
+			viewport.preview_node.transform = xf
+		return
+	var node = viewport.part_nodes[viewport.selected_index]
+	var node_xf: Transform3D = node.transform
+	node_xf.origin = Vector3(prop_pos_x.value, prop_pos_y.value, prop_pos_z.value)
+	var rot := deg_to_rad(prop_rot_y.value)
+	node_xf.basis = Basis().rotated(Vector3.UP, rot).scaled(Vector3.ONE * prop_scale.value)
+	node.transform = node_xf
+	asset.parts[viewport.selected_index].transform = node_xf
+
+func _regenerate_selected_shape():
+	status_label.text = "Shape regeneration not yet wired"
+
+func _refresh_asset_list():
+	if asset_parts_list == null:
+		return
+	asset_parts_list.clear()
+	for i in range(asset.parts.size()):
+		asset_parts_list.add_item(str(i) + ": " + asset.parts[i].part_name)
+
+func _refresh_hierarchy():
+	if hierarchy_tree == null:
+		return
+	hierarchy_tree.clear()
+	var root := hierarchy_tree.create_item()
+	root.set_text(0, "Scene")
+	for i in range(asset.parts.size()):
+		var pd = asset.parts[i]
+		var item := hierarchy_tree.create_item(root)
+		item.set_text(0, str(i) + ": " + pd.part_name)
+		item.set_meta("part_index", i)
+	if viewport.preview_node and is_instance_valid(viewport.preview_node):
+		var item := hierarchy_tree.create_item(root)
+		item.set_text(0, "Preview")
+		item.set_meta("part_index", -1)
+
+func _on_hierarchy_selected():
+	var item = hierarchy_tree.get_selected()
+	if item == null:
+		return
+	var idx = item.get_meta("part_index")
+	if idx == -1:
+		return
+	if idx >= 0 and idx < viewport.part_nodes.size():
+		viewport.select_part(idx)
+
+func _undo():
+	if undo_stack.is_empty():
+		return
+	var cmd = undo_stack.pop_back()
+	var idx = cmd["index"]
+	if idx < 0 or idx >= asset.parts.size():
+		return
+	asset.parts[idx].transform = cmd["prev"]
+	if idx < viewport.part_nodes.size() and is_instance_valid(viewport.part_nodes[idx]):
+		viewport.part_nodes[idx].transform = cmd["prev"]
+	redo_stack.append(cmd)
+	status_label.text = "Undo"
+
+func _redo():
+	if redo_stack.is_empty():
+		return
+	var cmd = redo_stack.pop_back()
+	var idx = cmd["index"]
+	if idx < 0 or idx >= asset.parts.size():
+		return
+	asset.parts[idx].transform = cmd["new"]
+	if idx < viewport.part_nodes.size() and is_instance_valid(viewport.part_nodes[idx]):
+		viewport.part_nodes[idx].transform = cmd["new"]
+	undo_stack.append(cmd)
+	status_label.text = "Redo"
+
+func _update_properties_from_selection():
+	if viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
+		prop_selection_label.text = "Part " + str(viewport.selected_index)
+		var xf = asset.parts[viewport.selected_index].transform
+		prop_pos_x.value = xf.origin.x
+		prop_pos_y.value = xf.origin.y
+		prop_pos_z.value = xf.origin.z
+		# scale approx
+		prop_scale.value = xf.basis.x.length()
+	else:
+		if viewport.preview_node and is_instance_valid(viewport.preview_node):
+			prop_selection_label.text = "Preview Part"
+		else:
+			prop_selection_label.text = "No selection"
+
+
+func _build_menubar(menubar: MenuBar):
+	var file_menu := PopupMenu.new()
+	file_menu.name = "File"
+	file_menu.title = "File"
+	file_menu.add_item("New Asset", 100)
+	file_menu.add_item("Export Window", 101)
+	file_menu.add_item("Settings Window", 102)
+	file_menu.add_separator()
+	file_menu.add_item("Save Project", 103)
+	file_menu.add_item("Load Project", 104)
+	file_menu.add_separator()
+	file_menu.add_item("Quit", 199)
+	file_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(file_menu)
+
+	var edit_menu := PopupMenu.new()
+	edit_menu.name = "Edit"
+	edit_menu.title = "Edit"
+	edit_menu.add_item("Clear Parts", 200)
+	edit_menu.add_item("Scale x2", 201)
+	edit_menu.add_item("Mirror X", 202)
+	edit_menu.add_separator()
+	edit_menu.add_item("Undo", 210)
+	edit_menu.add_item("Redo", 211)
+	edit_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(edit_menu)
+
+	var gen_menu := PopupMenu.new()
+	gen_menu.name = "Generate"
+	gen_menu.title = "Generate"
+	gen_menu.add_item("Generate Part", 300)
+	gen_menu.add_item("Generate Texture", 301)
+	gen_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(gen_menu)
+
+	var view_menu := PopupMenu.new()
+	view_menu.name = "View"
+	view_menu.title = "View"
+	view_menu.add_item("Toggle Wireframe", 400)
+	view_menu.add_item("Toggle Flat Shaded", 401)
+	view_menu.add_item("Toggle Grid", 402)
+	view_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(view_menu)
+
+	var docks_menu := PopupMenu.new()
+	docks_menu.name = "Docks"
+	docks_menu.title = "Docks"
+	docks_menu.add_item("Dock Layout Editor", 500)
+	docks_menu.add_item("Save Dock Preset", 501)
+	docks_menu.add_item("Load Default Preset", 502)
+	docks_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(docks_menu)
+
+	var win_menu := PopupMenu.new()
+	win_menu.name = "Windows"
+	win_menu.title = "Windows"
+	win_menu.add_item("Export Window", 600)
+	win_menu.add_item("Settings Window", 601)
+	win_menu.id_pressed.connect(_on_menu_id)
+	menubar.add_child(win_menu)
+
+func _on_menu_id(id: int):
+	match id:
+		100:
+			asset = MeshyAssetData.new()
+			asset.asset_name = "VikingProp"
+			asset.add_material_slot(material_slot)
+			viewport.clear_parts()
+			viewport.set_asset(asset)
+			status_label.text = "New asset"
+		101, 600:
+			_open_export_window()
+		103:
+			_open_save_project_dialog()
+		104:
+			_open_load_project_dialog()
+		102, 601:
+			_open_settings_window()
+		199:
+			get_tree().quit()
+		200:
+			_clear_parts()
+		201:
+			_scale_current()
+		202:
+			_mirror_current()
+		210:
+			_undo()
+		211:
+			_redo()
+		300:
+			_generate_part()
+		301:
+			_generate_texture()
+		400:
+			wire_check.button_pressed = not wire_check.button_pressed
+		401:
+			flat_check.button_pressed = not flat_check.button_pressed
+		402:
+			grid_check.button_pressed = not grid_check.button_pressed
+		500:
+			_open_dock_layout_window()
+		501:
+			_save_dock_preset("UserPreset")
+		502:
+			_apply_dock_layout("Default")
+
+func _open_save_project_dialog():
+	var dlg := FileDialog.new()
+	dlg.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
+	dlg.file_selected.connect(func(path):
+		var err := ResourceSaver.save(asset, path)
+		status_label.text = "Save project: " + str(err) + " -> " + path
+		dlg.queue_free()
+	)
+	add_child(dlg)
+	dlg.popup_centered_ratio(0.6)
+
+func _open_load_project_dialog():
+	var dlg := FileDialog.new()
+	dlg.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
+	dlg.file_selected.connect(func(path):
+		var res = load(path)
+		if res is MeshyAssetData:
+			asset = res
+			if asset.material_slots.is_empty():
+				asset.add_material_slot(material_slot)
+			else:
+				material_slot = asset.material_slots[0]
+			viewport.clear_parts()
+			viewport.set_asset(asset)
+			_refresh_asset_list()
+			_refresh_hierarchy()
+			status_label.text = "Loaded project: " + path
+		else:
+			status_label.text = "Not a Meshy project"
+		dlg.queue_free()
+	)
+	add_child(dlg)
+	dlg.popup_centered_ratio(0.6)
+
+func _open_export_window():
+	var win := Window.new()
+	win.title = "Export"
+	win.size = Vector2i(420, 360)
+	add_child(win)
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.add_theme_constant_override("separation", 6)
+	win.add_child(vbox)
+	var name_edit := LineEdit.new()
+	name_edit.text = export_name.text if export_name else "viking_prop"
+	vbox.add_child(name_edit)
+	var scale_sb := _spin(vbox, "Scale Factor", 0.01, 10.0, 1.0, 0.01)
+	var embed_cb := CheckBox.new()
+	embed_cb.text = "Embed Textures"
+	embed_cb.button_pressed = true
+	vbox.add_child(embed_cb)
+	var col_cb := CheckBox.new()
+	col_cb.text = "Generate Collision"
+	vbox.add_child(col_cb)
+	var btn_glb := Button.new()
+	btn_glb.text = "Export GLB"
+	btn_glb.pressed.connect(func():
+		export_name.text = name_edit.text
+		scale_spin = scale_sb
+		embed_check = embed_cb
+		collision_check = col_cb
+		_export("glb")
+	)
+	vbox.add_child(btn_glb)
+	var btn_obj := Button.new()
+	btn_obj.text = "Export OBJ"
+	btn_obj.pressed.connect(func():
+		export_name.text = name_edit.text
+		scale_spin = scale_sb
+		embed_check = embed_cb
+		collision_check = col_cb
+		_export("obj")
+	)
+	vbox.add_child(btn_obj)
+	var btn_tres := Button.new()
+	btn_tres.text = "Export TRES"
+	btn_tres.pressed.connect(func():
+		export_name.text = name_edit.text
+		scale_spin = scale_sb
+		embed_check = embed_cb
+		collision_check = col_cb
+		_export("tres")
+	)
+	vbox.add_child(btn_tres)
+	win.close_requested.connect(win.queue_free)
+	win.popup_centered()
+
+func _open_settings_window():
+	var win := Window.new()
+	win.title = "Settings"
+	win.size = Vector2i(360, 240)
+	add_child(win)
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.add_child(vbox)
+	var lbl := Label.new()
+	lbl.text = "Preferences (placeholder)"
+	vbox.add_child(lbl)
+	win.close_requested.connect(win.queue_free)
+	win.popup_centered()
+
+func _open_dock_layout_window():
+	var win := Window.new()
+	win.title = "Dock Layout"
+	win.size = Vector2i(420, 360)
+	add_child(win)
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.add_theme_constant_override("separation", 6)
+	win.add_child(vbox)
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+		var row := HBoxContainer.new()
+		vbox.add_child(row)
+		var cb := CheckBox.new()
+		cb.text = panel.get_meta("dock_title")
+		cb.button_pressed = panel.get_parent() != null
+		cb.toggled.connect(func(v, p=panel):
+			if v:
+				if p.get_parent() == null:
+					var lr = p.get_meta("last_region", center_region)
+					_place_dock(p, lr)
+			else:
+				if p.get_parent():
+					p.get_parent().remove_child(p)
+			_update_all_region_tabs()
+		)
+		row.add_child(cb)
+		var opt := OptionButton.new()
+		for rname in ["Left", "Right", "Top", "Bottom", "Center"]:
+			opt.add_item(rname)
+		# set current region
+		var regions = [left_region, right_region, top_region, bottom_region, center_region]
+		var cur_idx := 4
+		for i in range(regions.size()):
+			if panel.get_parent() == regions[i]:
+				cur_idx = i
+				break
+		if panel.get_parent() == null:
+			# use last_region
+			for i in range(regions.size()):
+				if panel.get_meta("last_region", null) == regions[i]:
+					cur_idx = i
+					break
+		opt.select(cur_idx)
+		row.add_child(opt)
+		opt.item_selected.connect(func(i, p=panel):
+			var regs = [left_region, right_region, top_region, bottom_region, center_region]
+			_place_dock(p, regs[i])
+		)
+	var save_btn := Button.new()
+	save_btn.text = "Save Preset 'UserPreset'"
+	save_btn.pressed.connect(func(): _save_dock_preset("UserPreset"))
+	vbox.add_child(save_btn)
+	win.close_requested.connect(win.queue_free)
+	win.popup_centered()
+
+func _on_parent_changed(_i):
+	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
+		return
+	var parent_choice := prop_parent_opt.selected
+	var new_parent := parent_choice - 1  # 0 = None (root) -> -1
+	asset.parts[viewport.selected_index].parent_index = new_parent
+	viewport.set_asset(asset)
+	_refresh_hierarchy()
+	status_label.text = "Parent updated"
+
+func _update_parent_dropdown():
+	if prop_parent_opt == null:
+		return
+	prop_parent_opt.clear()
+	prop_parent_opt.add_item("None (root)", 0)
+	for i in range(asset.parts.size()):
+		if i == viewport.selected_index:
+			continue
+		prop_parent_opt.add_item("Part " + str(i), i + 1)
+	# select current
+	var cur := -1
+	if viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
+		cur = asset.parts[viewport.selected_index].parent_index
+	if cur < 0:
+		prop_parent_opt.select(0)
+	else:
+		# find item with id cur+1
+		for j in range(prop_parent_opt.item_count):
+			if prop_parent_opt.get_item_id(j) == cur + 1:
+				prop_parent_opt.select(j)
+				break
