@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Export Godot project
+        uses: barichello/godot-ci@v4
+        with:
+          godot_version: '4.7.2'
+          export_templates_version: '4.7.2.stable'
+          export: true
+          export_paths: 'builds/Meshy.exe, builds/Meshy.x86_64'
+
+      - name: Create source archive
+        run: |
+          zip -r builds/Meshy-source.zip . -x ".godot/*" "agent/*" "builds/*" "*.uid"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            builds/Meshy.exe
+            builds/Meshy.x86_64
+            builds/Meshy-source.zip
+          generate_release_notes: true
