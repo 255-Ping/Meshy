@@ -66,7 +66,10 @@ var prop_rot_y: SpinBox
 var prop_scale_x: SpinBox
 var prop_scale_y: SpinBox
 var prop_scale_z: SpinBox
-var prop_color: ColorPickerButton
+var prop_color_btn: Button
+var prop_color_swatch: ColorRect
+var base_color_swatch: ColorRect
+var accent_color_swatch: ColorRect
 var prop_rough: SpinBox
 var prop_shape_opt: OptionButton
 var prop_empty_label: Label
@@ -206,8 +209,8 @@ func _apply_theme():
 	menubar_style.bg_color = Color(0.05, 0.06, 0.08)
 	menubar_style.border_color = Color(0.22, 0.23, 0.26)
 	menubar_style.border_width_bottom = 1
-	menubar_style.content_margin_left = 4
-	menubar_style.content_margin_right = 4
+	menubar_style.content_margin_left = 0
+	menubar_style.content_margin_right = 2
 	menubar_style.content_margin_top = 2
 	menubar_style.content_margin_bottom = 2
 	app_theme.set_stylebox("normal", "MenuBar", menubar_style)
@@ -267,10 +270,12 @@ func _build_layout():
 	mb_style.bg_color = Color(0.10, 0.11, 0.14)
 	mb_style.border_color = Color(0.78, 0.32, 0.12)
 	mb_style.border_width_bottom = 2
-	mb_style.content_margin_left = 6
-	mb_style.content_margin_top = 4
-	mb_style.content_margin_bottom = 4
+	mb_style.content_margin_left = 0
+	mb_style.content_margin_top = 2
+	mb_style.content_margin_bottom = 2
 	menubar.add_theme_stylebox_override("normal", mb_style)
+	menubar.add_theme_stylebox_override("hover", mb_style)
+	menubar.add_theme_stylebox_override("pressed", mb_style)
 	root_vbox.add_child(menubar)
 	_build_menubar(menubar)
 
@@ -660,8 +665,8 @@ func _generate_texture():
 	var params := MeshyTextureGenerator.Params.new()
 	params.texture_size = int(tex_size_opt.get_item_text(tex_size_opt.selected))
 	params.style = tex_style.get_item_text(tex_style.selected)
-	params.base_color = base_color_btn.color
-	params.accent_color = accent_color_btn.color
+	params.base_color = base_color_swatch.color
+	params.accent_color = accent_color_swatch.color
 	params.wear_amount = wear_spin.value
 	params.moss_amount = moss_spin.value
 	params.dirt_amount = dirt_spin.value
@@ -707,6 +712,8 @@ func _import_texture(slot: String):
 
 func _update_viewport_material():
 	var mat := material_slot.build_material()
+	if prop_color_swatch:
+		prop_color_swatch.color = material_slot.albedo_color
 	viewport.apply_material(mat)
 	if viewport.preview_node and is_instance_valid(viewport.preview_node):
 		viewport.preview_node.material_override = mat
@@ -759,6 +766,8 @@ func _on_part_moved(index: int, xf: Transform3D):
 		asset.parts[index].transform = xf
 		undo_stack.append({"index": index, "prev": prev, "new": xf})
 		redo_stack.clear()
+		if index == viewport.selected_index:
+			_update_properties_from_selection()
 
 func _on_part_selected(index: int):
 	if index >= 0:
@@ -873,11 +882,11 @@ func _build_properties_dock(vbox: VBoxContainer):
 	prop_controls.append(prop_pos_z.get_parent())
 	prop_rot_y = _spin(t_box, "Rot Y", -360, 360, 0, 1)
 	prop_controls.append(prop_rot_y.get_parent())
-	prop_scale_x = _spin(t_box, "Scale X", 0.01, 10, 1, 0.01)
+	prop_scale_x = _spin(t_box, "Scale X", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_x.get_parent())
-	prop_scale_y = _spin(t_box, "Scale Y", 0.01, 10, 1, 0.01)
+	prop_scale_y = _spin(t_box, "Scale Y", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_y.get_parent())
-	prop_scale_z = _spin(t_box, "Scale Z", 0.01, 10, 1, 0.01)
+	prop_scale_z = _spin(t_box, "Scale Z", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_z.get_parent())
 	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale_x, prop_scale_y, prop_scale_z]:
 		sb.value_changed.connect(_on_property_changed)
@@ -888,9 +897,16 @@ func _build_properties_dock(vbox: VBoxContainer):
 	vbox.add_child(m_fold)
 	var m_box := VBoxContainer.new()
 	m_fold.add_child(m_box)
-	prop_color = ColorPickerButton.new()
-	prop_controls.append(prop_color)
-	m_box.add_child(prop_color)
+	prop_color_btn = Button.new()
+	prop_color_btn.text = "Albedo Color"
+	prop_color_btn.pressed.connect(_open_color_window)
+	prop_controls.append(prop_color_btn)
+	m_box.add_child(prop_color_btn)
+	prop_color_swatch = ColorRect.new()
+	prop_color_swatch.custom_minimum_size = Vector2(0, 20)
+	prop_color_swatch.color = material_slot.albedo_color
+	prop_controls.append(prop_color_swatch)
+	m_box.add_child(prop_color_swatch)
 	prop_rough = _spin(m_box, "Roughness", 0.0, 1.0, 0.85, 0.05)
 	prop_controls.append(prop_rough.get_parent())
 	var imp_alb := Button.new()
@@ -911,12 +927,27 @@ func _build_properties_dock(vbox: VBoxContainer):
 	tex_style.add_item("wood")
 	tex_style.add_item("stone")
 	tex_box.add_child(tex_style)
-	base_color_btn = ColorPickerButton.new()
-	base_color_btn.color = Color(0.45, 0.28, 0.15)
-	tex_box.add_child(base_color_btn)
-	accent_color_btn = ColorPickerButton.new()
-	accent_color_btn.color = Color(0.25, 0.16, 0.08)
-	tex_box.add_child(accent_color_btn)
+	var base_row := HBoxContainer.new()
+	tex_box.add_child(base_row)
+	var base_btn := Button.new()
+	base_btn.text = "Base Color"
+	base_btn.pressed.connect(func(): _open_color_window("base"))
+	base_row.add_child(base_btn)
+	base_color_swatch = ColorRect.new()
+	base_color_swatch.custom_minimum_size = Vector2(40, 20)
+	base_color_swatch.color = Color(0.45, 0.28, 0.15)
+	base_row.add_child(base_color_swatch)
+
+	var accent_row := HBoxContainer.new()
+	tex_box.add_child(accent_row)
+	var accent_btn := Button.new()
+	accent_btn.text = "Accent Color"
+	accent_btn.pressed.connect(func(): _open_color_window("accent"))
+	accent_row.add_child(accent_btn)
+	accent_color_swatch = ColorRect.new()
+	accent_color_swatch.custom_minimum_size = Vector2(40, 20)
+	accent_color_swatch.color = Color(0.25, 0.16, 0.08)
+	accent_row.add_child(accent_color_swatch)
 	wear_spin = _spin(tex_box, "Wear", 0.0, 1.0, 0.12, 0.05)
 	moss_spin = _spin(tex_box, "Moss", 0.0, 1.0, 0.25, 0.05)
 	dirt_spin = _spin(tex_box, "Dirt", 0.0, 1.0, 0.2, 0.05)
@@ -956,6 +987,62 @@ func _build_bottom_dock(vbox: VBoxContainer):
 	# legacy combined (kept for compatibility)
 	_build_hierarchy_dock(vbox)
 	_build_asset_parts_dock(vbox)
+
+func _part_xf(i: int) -> Transform3D:
+	if i >= 0 and i < asset.parts.size():
+		return asset.parts[i].transform
+	return Transform3D.IDENTITY
+
+func _same_float(ids: Array, getv: Callable) -> Variant:
+	if ids.is_empty():
+		return null
+	var v: float = getv.call(ids[0])
+	for i in ids:
+		if abs(getv.call(i) - v) > 0.0001:
+			return null
+	return v
+
+func _update_multi_properties(ids: Array):
+	var checks := {
+		prop_pos_x.get_parent(): func(i): return _part_xf(i).origin.x,
+		prop_pos_y.get_parent(): func(i): return _part_xf(i).origin.y,
+		prop_pos_z.get_parent(): func(i): return _part_xf(i).origin.z,
+		prop_scale_x.get_parent(): func(i): return _part_xf(i).basis.x.length(),
+		prop_scale_y.get_parent(): func(i): return _part_xf(i).basis.y.length(),
+		prop_scale_z.get_parent(): func(i): return _part_xf(i).basis.z.length(),
+	}
+	for c in prop_controls:
+		var vis := false
+		if checks.has(c):
+			var v = _same_float(ids, checks[c])
+			if v != null:
+				vis = true
+				if c.has_node("SpinBox"):
+					c.get_node("SpinBox").value = v
+		elif c is SpinBox:
+			var v = _same_float(ids, func(i): return c.value)
+			vis = v != null
+		elif c is ColorRect:
+			var col = null
+			var first = null
+			for i in ids:
+				var cc := Color(0.6,0.45,0.3,1)
+				if i < asset.parts.size() and asset.get_material_slot(asset.parts[i].material_slot):
+					cc = asset.get_material_slot(asset.parts[i].material_slot).albedo_color
+				if first == null:
+					first = cc
+				elif cc != first:
+					col = null
+					break
+			if col == null and first != null:
+				col = first
+			vis = col != null
+			if vis:
+				c.color = col
+		elif c is Button or c is OptionButton:
+			vis = true
+		c.visible = vis
+	prop_selection_label.text = str(ids.size()) + " parts selected"
 
 func _on_property_changed(_v):
 	_apply_properties_to_selection()
@@ -1054,12 +1141,20 @@ func _update_properties_from_selection():
 				f.visible = false
 		return
 	prop_empty_label.visible = false
-	for c in prop_controls:
-		if is_instance_valid(c):
-			c.visible = true
 	for f in prop_folds:
 		if is_instance_valid(f):
 			f.visible = true
+
+	var ids = viewport.selected_indices
+	if ids.is_empty():
+		ids = [viewport.selected_index]
+	if ids.size() > 1:
+		_update_multi_properties(ids)
+		return
+
+	for c in prop_controls:
+		if is_instance_valid(c):
+			c.visible = true
 	if viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size():
 		prop_selection_label.text = "Part " + str(viewport.selected_index)
 		var xf = asset.parts[viewport.selected_index].transform
@@ -1222,6 +1317,117 @@ func _open_load_project_dialog():
 	add_child(dlg)
 	dlg.popup_centered_ratio(0.6)
 
+func _add_resize_edges(win: Window):
+	var specs := [
+		["left", Input.CURSOR_HSIZE],
+		["right", Input.CURSOR_HSIZE],
+		["top", Input.CURSOR_VSIZE],
+		["bottom", Input.CURSOR_VSIZE],
+	]
+	for spec in specs:
+		var side: String = spec[0]
+		var cursor: int = spec[1]
+		var handle := ColorRect.new()
+		handle.color = Color(0, 0, 0, 0)
+		handle.mouse_filter = Control.MOUSE_FILTER_STOP
+		handle.mouse_default_cursor_shape = cursor
+		win.add_child(handle)
+		if side == "left":
+			handle.anchor_left = 0; handle.anchor_top = 0; handle.anchor_right = 0; handle.anchor_bottom = 1
+			handle.offset_right = 6
+		elif side == "right":
+			handle.anchor_left = 1; handle.anchor_top = 0; handle.anchor_right = 1; handle.anchor_bottom = 1
+			handle.offset_left = -6
+		elif side == "top":
+			handle.anchor_left = 0; handle.anchor_top = 0; handle.anchor_right = 1; handle.anchor_bottom = 0
+			handle.offset_bottom = 6
+		else:
+			handle.anchor_left = 0; handle.anchor_top = 1; handle.anchor_right = 1; handle.anchor_bottom = 1
+			handle.offset_top = -6
+		var state := {"dragging": false}
+		handle.gui_input.connect(func(ev, st=state, sdside=side, w=win):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+				if ev.pressed:
+					st["dragging"] = true
+					w.move_to_foreground()
+				else:
+					st["dragging"] = false
+			elif ev is InputEventMouseMotion and st["dragging"]:
+				var d: Vector2 = ev.relative
+				var ns: Vector2i = w.size
+				var np: Vector2i = w.position
+				if sdside == "right":
+					ns.x = max(w.min_size.x, ns.x + int(d.x))
+				elif sdside == "left":
+					var nw = max(w.min_size.x, ns.x - int(d.x))
+					np.x += ns.x - nw
+					ns.x = nw
+				elif sdside == "bottom":
+					ns.y = max(w.min_size.y, ns.y + int(d.y))
+				elif sdside == "top":
+					var nh = max(w.min_size.y, ns.y - int(d.y))
+					np.y += ns.y - nh
+					ns.y = nh
+				w.size = ns
+				w.position = np
+		)
+
+func _open_color_window(target: String = "albedo"):
+	var win := Window.new()
+	win.title = target.capitalize() + " Color"
+	win.borderless = true
+	win.unresizable = true
+	win.size = Vector2i(640, 720)
+	win.min_size = Vector2i(420, 460)
+	add_child(win)
+	var bg := PanelContainer.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.add_child(bg)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(root_vbox)
+	var title_bar := HBoxContainer.new()
+	root_vbox.add_child(title_bar)
+	var title_lbl := Label.new()
+	title_lbl.text = target.capitalize() + " Color"
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_bar.add_child(title_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "\u00d7"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.pressed.connect(win.queue_free)
+	title_bar.add_child(close_btn)
+	title_bar.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			win.start_drag()
+	)
+	var picker := ColorPicker.new()
+	var cur_color := material_slot.albedo_color
+	if target == "base" and base_color_swatch:
+		cur_color = base_color_swatch.color
+	elif target == "accent" and accent_color_swatch:
+		cur_color = accent_color_swatch.color
+	picker.color = cur_color
+	picker.custom_minimum_size = Vector2(400, 300)
+	picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(picker)
+	var apply_btn := Button.new()
+	apply_btn.text = "Apply"
+	apply_btn.pressed.connect(func():
+		if target == "base" and base_color_swatch:
+			base_color_swatch.color = picker.color
+		elif target == "accent" and accent_color_swatch:
+			accent_color_swatch.color = picker.color
+		else:
+			material_slot.albedo_color = picker.color
+			prop_color_swatch.color = picker.color
+			_update_viewport_material()
+		win.queue_free()
+	)
+	root_vbox.add_child(apply_btn)
+	_add_resize_edges(win)
+	win.popup_centered(Vector2i(640, 720))
+
 func _open_export_window():
 	var win := Window.new()
 	win.title = "Export"
@@ -1249,35 +1455,6 @@ func _open_export_window():
 	title_bar.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			win.start_drag()
-	)
-	# resize handle
-	var resize_handle := Button.new()
-	resize_handle.text = "↘"
-	resize_handle.focus_mode = Control.FOCUS_NONE
-	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	resize_handle.offset_left = -24
-	resize_handle.offset_top = -24
-	resize_handle.offset_right = 0
-	resize_handle.offset_bottom = 0
-	resize_handle.custom_minimum_size = Vector2(24, 24)
-	win.add_child(resize_handle)
-	var resizing := [false]
-	var start_size := [Vector2i.ZERO]
-	var start_mouse := [Vector2.ZERO]
-	resize_handle.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			if ev.pressed:
-				resizing[0] = true
-				start_size[0] = win.size
-				start_mouse[0] = ev.global_position
-			else:
-				resizing[0] = false
-		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse[0]
-			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
-			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
-			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
-			win.size = new_size
 	)
 
 	var vbox := VBoxContainer.new()
@@ -1326,6 +1503,7 @@ func _open_export_window():
 	)
 	vbox.add_child(btn_tres)
 	win.close_requested.connect(win.queue_free)
+	_add_resize_edges(win)
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_settings_window():
@@ -1356,35 +1534,6 @@ func _open_settings_window():
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			win.start_drag()
 	)
-	# resize handle
-	var resize_handle := Button.new()
-	resize_handle.text = "↘"
-	resize_handle.focus_mode = Control.FOCUS_NONE
-	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	resize_handle.offset_left = -24
-	resize_handle.offset_top = -24
-	resize_handle.offset_right = 0
-	resize_handle.offset_bottom = 0
-	resize_handle.custom_minimum_size = Vector2(24, 24)
-	win.add_child(resize_handle)
-	var resizing := [false]
-	var start_size := [Vector2i.ZERO]
-	var start_mouse := [Vector2.ZERO]
-	resize_handle.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			if ev.pressed:
-				resizing[0] = true
-				start_size[0] = win.size
-				start_mouse[0] = ev.global_position
-			else:
-				resizing[0] = false
-		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse[0]
-			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
-			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
-			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
-			win.size = new_size
-	)
 
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1394,6 +1543,7 @@ func _open_settings_window():
 	lbl.text = "Preferences (placeholder)"
 	vbox.add_child(lbl)
 	win.close_requested.connect(win.queue_free)
+	_add_resize_edges(win)
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_dock_layout_window():
@@ -1423,35 +1573,6 @@ func _open_dock_layout_window():
 	title_bar.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			win.start_drag()
-	)
-	# resize handle
-	var resize_handle := Button.new()
-	resize_handle.text = "↘"
-	resize_handle.focus_mode = Control.FOCUS_NONE
-	resize_handle.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	resize_handle.offset_left = -24
-	resize_handle.offset_top = -24
-	resize_handle.offset_right = 0
-	resize_handle.offset_bottom = 0
-	resize_handle.custom_minimum_size = Vector2(24, 24)
-	win.add_child(resize_handle)
-	var resizing := [false]
-	var start_size := [Vector2i.ZERO]
-	var start_mouse := [Vector2.ZERO]
-	resize_handle.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			if ev.pressed:
-				resizing[0] = true
-				start_size[0] = win.size
-				start_mouse[0] = ev.global_position
-			else:
-				resizing[0] = false
-		elif ev is InputEventMouseMotion and resizing[0]:
-			var delta = ev.global_position - start_mouse[0]
-			var new_size = start_size[0] + Vector2i(int(delta.x), int(delta.y))
-			if new_size.x < win.min_size.x: new_size.x = win.min_size.x
-			if new_size.y < win.min_size.y: new_size.y = win.min_size.y
-			win.size = new_size
 	)
 
 	var vbox := VBoxContainer.new()
@@ -1536,6 +1657,7 @@ func _open_dock_layout_window():
 		)
 
 	win.close_requested.connect(win.queue_free)
+	_add_resize_edges(win)
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 
@@ -1569,3 +1691,115 @@ func _on_reparent_requested(child_index: int, new_parent_index: int):
 	viewport.set_asset(asset)
 	_refresh_hierarchy()
 	status_label.text = "Reparented part " + str(child_index) + " to " + str(new_parent_index)
+
+func _input(event: InputEvent):
+	if not (event is InputEventKey):
+		return
+	var k: InputEventKey = event
+	if not k.pressed or k.echo:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is SpinBox or focus is TextEdit:
+		return
+	var ctrl := k.ctrl_pressed or k.meta_pressed
+	var shift := k.shift_pressed
+
+	# Ctrl + arrow: orbit camera
+	if ctrl and (k.keycode == KEY_UP or k.keycode == KEY_DOWN or k.keycode == KEY_LEFT or k.keycode == KEY_RIGHT):
+		match k.keycode:
+			KEY_LEFT: viewport.orbit_yaw -= 10
+			KEY_RIGHT: viewport.orbit_yaw += 10
+			KEY_UP: viewport.orbit_pitch = clamp(viewport.orbit_pitch - 10, -89, 89)
+			KEY_DOWN: viewport.orbit_pitch = clamp(viewport.orbit_pitch + 10, -89, 89)
+		viewport._update_camera()
+		get_viewport().set_input_as_handled()
+		return
+
+	# Ctrl+A select all
+	if ctrl and k.keycode == KEY_A:
+		viewport.select_all()
+		_update_properties_from_selection()
+		status_label.text = "Selected all parts"
+		get_viewport().set_input_as_handled()
+		return
+
+	# Escape deselect
+	if k.keycode == KEY_ESCAPE:
+		viewport.deselect()
+		get_viewport().set_input_as_handled()
+		return
+
+	# Delete selected parts
+	if k.keycode == KEY_DELETE or k.keycode == KEY_BACKSPACE:
+		_delete_selected()
+		get_viewport().set_input_as_handled()
+		return
+
+	# F frame selection
+	if k.keycode == KEY_F:
+		_frame_selection()
+		get_viewport().set_input_as_handled()
+		return
+
+	# G toggle grid
+	if k.keycode == KEY_G and not ctrl:
+		grid_check.button_pressed = not grid_check.button_pressed
+		get_viewport().set_input_as_handled()
+		return
+
+	# W toggle wireframe
+	if k.keycode == KEY_W and not ctrl:
+		wire_check.button_pressed = not wire_check.button_pressed
+		get_viewport().set_input_as_handled()
+		return
+
+	# Arrow keys move selected parts relative to camera
+	if k.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT] and not ctrl:
+		var cam_basis := viewport.camera.global_transform.basis
+		var forward := Vector3(-cam_basis.z.x, 0, -cam_basis.z.z).normalized()
+		var right := Vector3(cam_basis.x.x, 0, cam_basis.x.z).normalized()
+		var step := viewport.snap_size if viewport.snap_enabled else 0.1
+		if shift:
+			step *= 5
+		var delta := Vector3.ZERO
+		match k.keycode:
+			KEY_UP: delta = forward * step
+			KEY_DOWN: delta = -forward * step
+			KEY_LEFT: delta = -right * step
+			KEY_RIGHT: delta = right * step
+		viewport.move_selected_by(delta)
+		_update_properties_from_selection()
+		get_viewport().set_input_as_handled()
+		return
+
+func _delete_selected():
+	var ids = viewport.selected_indices
+	if ids.is_empty():
+		return
+	ids.sort()
+	ids.reverse()
+	for i in ids:
+		if i >= 0 and i < asset.parts.size():
+			asset.parts.remove_at(i)
+	viewport.deselect()
+	viewport.set_asset(asset)
+	_refresh_asset_list()
+	_refresh_hierarchy()
+	status_label.text = "Deleted parts"
+
+func _frame_selection():
+	var ids = viewport.selected_indices
+	if ids.is_empty():
+		return
+	var center := Vector3.ZERO
+	var count := 0
+	for i in ids:
+		if i < viewport.part_nodes.size() and is_instance_valid(viewport.part_nodes[i]):
+			center += viewport.part_nodes[i].position
+			count += 1
+	if count == 0:
+		return
+	center /= count
+	viewport.pan_offset = center
+	viewport._update_camera()
+

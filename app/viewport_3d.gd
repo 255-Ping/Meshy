@@ -32,6 +32,7 @@ var current_material: Material
 # Multi-part scene
 var part_nodes: Array = []
 var selected_index: int = -1
+var selected_indices: Array = []
 var selected_preview: bool = false
 var preview_node: MeshInstance3D = null
 var dragging_part: bool = false
@@ -532,6 +533,7 @@ func clear_preview():
 	preview_node = null
 
 func select_part(index: int):
+	selected_indices.clear()
 	_clear_all_highlights()
 	# clear all highlights
 	for n in part_nodes:
@@ -542,8 +544,10 @@ func select_part(index: int):
 		preview_node.material_overlay = null
 		_remove_outline(preview_node)
 	selected_preview = false
+	selected_indices.clear()
 	if index >= 0 and index < part_nodes.size():
 		selected_index = index
+		selected_indices.append(index)
 		var node = part_nodes[index]
 		if is_instance_valid(node):
 			node.material_overlay = highlight_material
@@ -566,9 +570,38 @@ func deselect():
 		preview_node.material_overlay = null
 		_remove_outline(preview_node)
 	selected_index = -1
+	selected_indices.clear()
 	selected_preview = false
 	gizmo_root.visible = false
 	emit_signal("part_selected", -1)
+
+func select_all():
+	_clear_all_highlights()
+	selected_indices.clear()
+	for i in range(part_nodes.size()):
+		var n = part_nodes[i]
+		if is_instance_valid(n):
+			selected_indices.append(i)
+			n.material_overlay = highlight_material
+	if selected_indices.size() > 0:
+		selected_index = selected_indices[0]
+		gizmo_root.visible = true
+		gizmo_root.position = part_nodes[selected_index].position
+		_scale_gizmo_to_node(part_nodes[selected_index])
+		emit_signal("part_selected", selected_index)
+	else:
+		selected_index = -1
+
+func move_selected_by(delta: Vector3):
+	for i in selected_indices:
+		if i < 0 or i >= part_nodes.size():
+			continue
+		var n = part_nodes[i]
+		if is_instance_valid(n):
+			n.position += delta
+			emit_signal("part_moved", i, n.transform)
+	if selected_preview and preview_node and is_instance_valid(preview_node):
+		preview_node.position += delta
 
 func get_selected_transform() -> Transform3D:
 	if selected_index >= 0 and selected_index < part_nodes.size():

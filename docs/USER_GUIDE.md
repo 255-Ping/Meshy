@@ -17,7 +17,23 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 | Scale along axis | Left-drag on a yellow scale handle |
 | Snap while dragging | Hold Shift (1 unit) or Shift+Ctrl (5 units) |
 
-## Generating Parts
+## Hotkeys
+
+| Key | Action |
+|---|---|
+| Arrow keys | Move selected part(s) relative to camera view |
+| Ctrl + Arrow keys | Orbit camera (change view direction) |
+| Ctrl + A | Select all parts |
+| Delete / Backspace | Delete selected parts |
+| Escape | Deselect |
+| F | Frame selected parts |
+| G | Toggle grid |
+| W | Toggle wireframe |
+| Shift + Arrow | Move 5× further |
+
+When multiple parts are selected, the Properties dock only shows fields whose values are the same across all selected parts.
+
+
 
 1. Open the **Tools** dock (left).
 2. Choose a part type (Plank, Beam, Stone Block, Log, Post, Crate, Shield, Torch, Empty Point).
