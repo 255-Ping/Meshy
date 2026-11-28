@@ -22,9 +22,9 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 1. Open the **Tools** dock (left).
 2. Choose a part type (Plank, Beam, Stone Block, Log, Post, Crate, Shield, Torch, Empty Point).
 3. Set dimensions (Size X/Y/Z, Bevel, Segments, Radius, Length).
-4. Click **Generate Part**. A preview appears in the viewport.
-5. Drag the preview to position it.
-6. The part is added automatically; generate more to build up the asset.
+4. Click **Generate Part**. The part is added to the scene and selected.
+5. Drag it to position it, or use the gizmo handles.
+6. Generate more parts to build up the asset.
 
 ## Editing Parts
 
@@ -36,12 +36,9 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 
 ## Hierarchy
 
-- Empty Point parts are invisible pickable pivots for grouping.
-- Select a part, then Properties → Hierarchy to set a parent.
-
-- Parts can be parented: select a part, then in Properties → Hierarchy choose a parent (or None for root).
-- **Empty Point** parts are invisible markers useful as grouping pivots.
-- The **Parts** dock (bottom) shows an asset part list and a Hierarchy tree.
+- The **Hierarchy** dock (left, tabbed with Tools) shows the part tree.
+- Drag a part onto another part in the tree to make it a child; drop onto **Scene** to make it a root part.
+- **Empty Point** parts are invisible pickable pivots useful for grouping children.
 
 ## Materials & Textures
 
@@ -71,14 +68,11 @@ Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the cente
 - **Docks → Dock Layout Editor**: show/hide docks, move a dock to any region, save a preset.
 - Windows: Export, Settings, Dock Layout. Close with the window's X button.
 
-## Project Save/Load
-
-- **File → Save Project / Load Project** stores the whole `MeshyAssetData` (parts, transforms, materials) as a Godot resource (`.tres`/`.res`).
-
 ## Viewport
 
 - Lighting presets: daylight, overcast forest, forge/torch.
 - Wireframe toggle, flat vs. smooth shading, grid toggle, snap-to-grid toggle + snap size.
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md)

@@ -56,8 +56,8 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 
 ## Basic Usage
 
-1. **Generate** a part in the *Tools* dock (choose type, set dimensions, click **Generate Part**). A preview appears in the viewport; drag it to position.
-2. Parts are added automatically on Generate. Repeat for more parts.
+1. **Generate** a part in the *Tools* dock (choose type, set dimensions, click **Generate Part**).
+2. The part is added to the scene and selected automatically. Repeat for more parts.
 3. **Select** parts by clicking them in the viewport or the *Hierarchy* tree.
 4. **Move** parts with the mouse (ground-plane drag) or the X/Y/Z gizmo handles; scale via the yellow scale handles.
 5. **Edit properties** in the *Properties* dock (transform, material color, roughness, textures, shape).
@@ -79,7 +79,7 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 ### Dock layout
 
 - Docks are resizable by dragging their split edges.
-- *Docks → Dock Layout Editor* lets you show/hide docks, move a dock to any region (Left/Right/Top/Bottom/Center), and save/load presets.
+- *Docks → Dock Layout Editor* lets you show/hide docks, move a dock to any region (Left/Right/Bottom/Center), and save/load presets.
 - Multiple docks in one region become tabs.
 
 ---

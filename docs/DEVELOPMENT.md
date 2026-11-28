@@ -47,7 +47,7 @@ godot --headless --path /path/to/Meshy --script res://tests/test_core.gd
 
 1. Create a builder function `func _build_xxx_dock(vbox: VBoxContainer)`.
 2. Create the panel: `panel = _create_dock("Title", _build_xxx_dock)`.
-3. Place it: `_place_dock(panel, region)` (left/right/top/bottom/center).
+3. Place it: `_place_dock(panel, region)` (left/right/bottom/center).
 4. Add it to the Dock Layout window list if desired.
 
 ## Adding a Window

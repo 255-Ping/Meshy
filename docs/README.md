@@ -1,32 +1,9 @@
-# Meshy
+# Documentation Index
 
-Standalone Godot 4 desktop app for building stylized low-poly modular Viking/survival props and structures.
+- [Project README](../README.md) — overview, quick start, features, limitations.
+- [Architecture](ARCHITECTURE.md) — folder layout, layer rules, data flow.
+- [User Guide](USER_GUIDE.md) — controls, part generation, hierarchy, export.
+- [Development](DEVELOPMENT.md) — extending the project.
+- [API Reference](API_REFERENCE.md) — core and UI class methods.
 
-## Open & Run
-
-1. Install Godot 4.7+ (or 4.2+). Binary used for dev: `Godot_v4.7.2-stable_linux.x86_64`.
-2. Open this folder as a project in Godot (project.godot).
-3. Press Play (F5). Main scene: `res://app/main.tscn`.
-
-Headless syntax check:
-```
-godot --headless --check-only --script res://core/mesh_utils.gd
-```
-
-## Architecture
-
-- `core/` — domain logic, no SceneTree/EditorInterface dependencies. Reusable by EditorPlugin.
-- `app/` — standalone desktop UI (panels, viewport, export UI).
-- `addons/meshy_editor/` — thin EditorPlugin adapter (future).
-
-## In-editor extension path
-
-Enable the `Meshy Editor` plugin in Project Settings -> Plugins. It only wires core into editor docks; all generation/export logic lives in `core/`.
-
-## Limitations
-
-- FBX cannot be written natively by Godot; use Export GLB + optional external CLI hook.
-- Bevel is implemented as corner truncation (truncated box) for closed geometry; full edge chamfer bevels are approximated.
-- UV mapping is basic planar; complex assets may need manual UVs.
-- Exported materials use a single material slot.
-- Collision export produces ConcavePolygonShape3D resource.
+The docs folder is the wiki source. Keep it in sync with code; use `#update-docs` after changes.

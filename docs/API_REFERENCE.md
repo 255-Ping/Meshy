@@ -70,6 +70,9 @@
 - Properties: `snap_enabled`, `snap_size`, `selected_index`, `selected_preview`
 - Signals: `part_selected(index)`, `part_moved(index, transform)`
 
+### `DockRegion` (`app/dock_region.gd`)
+- Extends `TabContainer`; drag-and-drop dock reparenting.
+
 ### `HierarchyTree` (`app/hierarchy_tree.gd`)
 - Extends `Tree`; drag-and-drop reparenting.
 - Signal: `reparent_requested(child_index, new_parent_index)`
