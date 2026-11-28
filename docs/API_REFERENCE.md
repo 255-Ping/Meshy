@@ -65,9 +65,14 @@
 
 ### `MeshyViewport` (`app/viewport_3d.gd`)
 - `set_asset(asset)`, `clear_parts()`, `set_preview_mesh(mesh, mat)`, `clear_preview()`
-- `select_part(index)`, `deselect()`
-- Signals: `part_selected(index)`, `part_moved(index, transform)`
+- `select_part(index)`, `deselect()`, `get_selected_transform()`, `get_preview_transform()`
 - `set_wireframe`, `set_flat_shaded`, `set_grid`, `set_lighting_preset`, `apply_material`
+- Properties: `snap_enabled`, `snap_size`, `selected_index`, `selected_preview`
+- Signals: `part_selected(index)`, `part_moved(index, transform)`
+
+### `HierarchyTree` (`app/hierarchy_tree.gd`)
+- Extends `Tree`; drag-and-drop reparenting.
+- Signal: `reparent_requested(child_index, new_parent_index)`
 ## See Also
 
 - [Architecture](ARCHITECTURE.md)

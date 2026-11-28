@@ -28,6 +28,8 @@ Meshy/
     main.gd                  # App controller, docks, windows, menus
     main.tscn
     viewport_3d.gd           # MeshyViewport (3D view, picking, gizmo)
+    dock_region.gd           # DockRegion (tabbed dock container)
+    hierarchy_tree.gd        # HierarchyTree (drag-and-drop reparenting)
   addons/
     meshy_editor/            # Thin EditorPlugin adapter (future)
       plugin.cfg

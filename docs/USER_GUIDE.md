@@ -20,7 +20,7 @@
 3. Set dimensions (Size X/Y/Z, Bevel, Segments, Radius, Length).
 4. Click **Generate Part**. A preview appears in the viewport.
 5. Drag the preview to position it.
-6. Click **Add to Asset** to commit it as a part.
+6. The part is added automatically; generate more to build up the asset.
 
 ## Editing Parts
 

@@ -50,10 +50,14 @@ godot --headless --check-only --script res://core/mesh_utils.gd
 
 ---
 
+## Version
+
+The current project version (from `project.godot`) is shown in the bottom-right of the status bar.
+
 ## Basic Usage
 
 1. **Generate** a part in the *Tools* dock (choose type, set dimensions, click **Generate Part**). A preview appears in the viewport; drag it to position.
-2. **Add to Asset** to commit the preview as a part. Repeat for more parts.
+2. Parts are added automatically on Generate. Repeat for more parts.
 3. **Select** parts by clicking them in the viewport or the *Hierarchy* tree.
 4. **Move** parts with the mouse (ground-plane drag) or the X/Y/Z gizmo handles; scale via the yellow scale handles.
 5. **Edit properties** in the *Properties* dock (transform, material color, roughness, textures, shape).
