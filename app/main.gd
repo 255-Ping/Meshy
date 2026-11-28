@@ -36,8 +36,11 @@ var status_label: Label
 var left_region: DockRegion
 var center_region: DockRegion
 var right_region: DockRegion
-var top_region: DockRegion
 var bottom_region: DockRegion
+var center_column: VSplitContainer
+var main_split: HSplitContainer
+var right_split: HSplitContainer
+var mid_split: VSplitContainer
 var viewport_dock_panel: PanelContainer
 var hierarchy_dock_panel: PanelContainer
 var asset_parts_dock_panel: PanelContainer
@@ -203,33 +206,41 @@ func _build_layout():
 	root_vbox.add_child(menubar)
 	_build_menubar(menubar)
 
-	# Root split: left | middle | right
-	var main_split := HSplitContainer.new()
+	# Root split: left | (center+bottom) | right  (nested splits)
+	main_split = HSplitContainer.new()
 	main_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_split.split_offset = 150
 	root_vbox.add_child(main_split)
 
 	left_region = _make_region()
+	left_region.custom_minimum_size = Vector2(150, 0)
 	main_split.add_child(left_region)
 
-	var mid_split := VSplitContainer.new()
+	right_split = HSplitContainer.new()
+	right_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_split.split_offset = -180
+	main_split.add_child(right_split)
+
+	mid_split = VSplitContainer.new()
 	mid_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_split.add_child(mid_split)
-
-	var top_mid_split := VSplitContainer.new()
-	top_mid_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid_split.add_child(top_mid_split)
-
-	top_region = _make_region()
-	top_mid_split.add_child(top_region)
+	mid_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_split.add_child(mid_split)
 
 	center_region = _make_region()
-	top_mid_split.add_child(center_region)
+	center_region.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_region.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center_region.custom_minimum_size = Vector2(0, 200)
+	mid_split.add_child(center_region)
 
 	bottom_region = _make_region()
+	bottom_region.custom_minimum_size = Vector2(0, 40)
+	bottom_region.size_flags_vertical = 0
 	mid_split.add_child(bottom_region)
 
 	right_region = _make_region()
-	main_split.add_child(right_region)
+	right_region.custom_minimum_size = Vector2(180, 0)
+	right_split.add_child(right_region)
 
 	# Create docks
 	left_dock_panel = _create_dock("Tools", _build_tools_dock)
@@ -241,11 +252,13 @@ func _build_layout():
 	# Default placement
 	_place_dock(left_dock_panel, left_region)
 	_place_dock(right_dock_panel, right_region)
-	_place_dock(hierarchy_dock_panel, bottom_region)
+	_place_dock(hierarchy_dock_panel, left_region)
 	_place_dock(asset_parts_dock_panel, bottom_region)
 	_place_dock(viewport_dock_panel, center_region)
 
 	_apply_dock_visibility()
+
+	call_deferred("_adjust_split_offsets")
 
 	# Status bar
 	var status_bar := HBoxContainer.new()
@@ -275,7 +288,7 @@ func _update_region_tabs(region: TabContainer):
 	region.tabs_visible = region.get_child_count() > 1
 
 func _update_all_region_tabs():
-	for r in [left_region, right_region, top_region, bottom_region, center_region]:
+	for r in [left_region, right_region, bottom_region, center_region]:
 		_update_region_tabs(r)
 
 func _apply_dock_visibility():
@@ -286,6 +299,14 @@ func _apply_dock_visibility():
 			panel.visible = preset[t].get("visible", true)
 		else:
 			panel.visible = true
+
+func _adjust_split_offsets():
+	if main_split:
+		main_split.split_offset = -(int(main_split.size.x) - 150)
+	if right_split:
+		right_split.split_offset = int(right_split.size.x) - 180
+	if mid_split:
+		mid_split.split_offset = int(mid_split.size.y) - 60
 
 func _create_dock(title: String, builder: Callable) -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -330,10 +351,10 @@ func _apply_dock_layout(_preset_name: String):
 	# Reparent all docks to default regions
 	_place_dock(left_dock_panel, left_region)
 	_place_dock(right_dock_panel, right_region)
-	_place_dock(hierarchy_dock_panel, bottom_region)
+	_place_dock(hierarchy_dock_panel, left_region)
 	_place_dock(asset_parts_dock_panel, bottom_region)
 	_place_dock(viewport_dock_panel, center_region)
-	for region in [left_region, right_region, bottom_region, center_region, top_region]:
+	for region in [left_region, right_region, bottom_region, center_region]:
 		_update_region_tabs(region)
 
 func _save_dock_preset(preset_name: String):
@@ -743,13 +764,14 @@ func _build_hierarchy_dock(vbox: VBoxContainer):
 	_add_section(vbox, "Hierarchy")
 	hierarchy_tree = Tree.new()
 	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hierarchy_tree.custom_minimum_size = Vector2(0, 30)
 	hierarchy_tree.item_selected.connect(_on_hierarchy_selected)
 	vbox.add_child(hierarchy_tree)
 
 func _build_asset_parts_dock(vbox: VBoxContainer):
 	_add_section(vbox, "Asset Parts")
 	asset_parts_list = ItemList.new()
-	asset_parts_list.custom_minimum_size = Vector2(0, 100)
+	asset_parts_list.custom_minimum_size = Vector2(0, 30)
 	vbox.add_child(asset_parts_list)
 	var refresh := Button.new()
 	refresh.text = "Refresh List"
@@ -1097,10 +1119,10 @@ func _open_dock_layout_window():
 		)
 		row.add_child(cb)
 		var opt := OptionButton.new()
-		for rname in ["Left", "Right", "Top", "Bottom", "Center"]:
+		for rname in ["Left", "Right", "Bottom", "Center"]:
 			opt.add_item(rname)
 		# set current region
-		var regions = [left_region, right_region, top_region, bottom_region, center_region]
+		var regions = [left_region, right_region, bottom_region, center_region]
 		var cur_idx := 4
 		for i in range(regions.size()):
 			if panel.get_parent() == regions[i]:
@@ -1115,7 +1137,7 @@ func _open_dock_layout_window():
 		opt.select(cur_idx)
 		row.add_child(opt)
 		opt.item_selected.connect(func(i, p=panel):
-			var regs = [left_region, right_region, top_region, bottom_region, center_region]
+			var regs = [left_region, right_region, bottom_region, center_region]
 			_place_dock(p, regs[i])
 		)
 	var save_btn := Button.new()

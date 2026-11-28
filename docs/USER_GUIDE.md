@@ -61,6 +61,8 @@ FBX is not natively writable; use the GLB export plus the external CLI hook in `
 
 ## Docks & Windows
 
+Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the center, Properties on the right, Asset Parts at the bottom.
+
 - Docks are resizable (drag split edges) and tabbable (drag tabs within a region).
 - **Docks → Dock Layout Editor**: show/hide docks, move a dock to any region, save a preset.
 - Windows: Export, Settings, Dock Layout. Close with the window's X button.
