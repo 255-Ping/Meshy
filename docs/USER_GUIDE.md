@@ -1,5 +1,9 @@
 # User Guide
 
+## Panels
+
+Tools and Properties panels use foldable sections (click the header to expand/collapse).
+
 ## Viewport Controls
 
 | Action | Input |
