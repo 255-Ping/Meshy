@@ -15,6 +15,7 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 | Move part (ground plane) | Left-drag on part |
 | Move along axis | Left-drag on a gizmo arrow |
 | Scale along axis | Left-drag on a yellow scale handle |
+| Rotate along axis | Left-drag on a colored rotate ring |
 | Snap while dragging | Hold Shift (1 unit) or Shift+Ctrl (5 units) |
 
 ## Hotkeys
@@ -24,6 +25,7 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 | Arrow keys | Move selected part(s) relative to camera view |
 | Ctrl + Arrow keys | Orbit camera (change view direction) |
 | Ctrl + A | Select all parts |
+| Ctrl + Z / Ctrl + Y | Undo / redo |
 | Delete / Backspace | Delete selected parts |
 | Escape | Deselect |
 | F | Frame selected parts |
@@ -47,7 +49,7 @@ Hotkeys can be rebound in **Windows → Settings Window → Hotkeys** tab.
 ## Editing Parts
 
 - Select a part (click in viewport or Hierarchy tree).
-- The **Properties** dock shows transform (position/rotation/scale), material (color, roughness, textures), and shape.
+- The **Properties** dock shows transform (position, Rot X/Y/Z, Scale X/Y/Z), material (color, roughness, textures), and shape.
 - Changing transform fields updates the part live.
 - **Generate Texture** creates stylized albedo/roughness/normal maps.
 - **Import Albedo / Import Normal** load custom PNG/JPG/WebP.

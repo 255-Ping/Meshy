@@ -56,6 +56,8 @@ var dock_presets: Dictionary = {}
 var selected_property_part: int = -1
 var undo_stack: Array = []
 var redo_stack: Array = []
+var interaction_snapshot: Dictionary = {}
+var updating_properties: bool = false
 var hotkeys: Dictionary = {}
 var hotkey_wait_action: String = ""
 var hotkey_buttons: Dictionary = {}
@@ -65,7 +67,9 @@ var prop_selection_label: Label
 var prop_pos_x: SpinBox
 var prop_pos_y: SpinBox
 var prop_pos_z: SpinBox
+var prop_rot_x: SpinBox
 var prop_rot_y: SpinBox
+var prop_rot_z: SpinBox
 var prop_scale_x: SpinBox
 var prop_scale_y: SpinBox
 var prop_scale_z: SpinBox
@@ -546,6 +550,8 @@ func _build_viewport_dock(vbox: VBoxContainer):
 	vbox.add_child(viewport)
 	viewport.part_moved.connect(_on_part_moved)
 	viewport.part_selected.connect(_on_part_selected)
+	viewport.interaction_started.connect(_on_interaction_started)
+	viewport.interaction_ended.connect(_on_interaction_ended)
 
 func _add_section(vbox: VBoxContainer, title: String):
 	var lbl := Label.new()
@@ -576,6 +582,7 @@ func _current_part_type() -> String:
 	return part_type_option.get_item_text(part_type_option.selected)
 
 func _generate_part():
+	var before_gen := _snapshot_asset()
 	var mesh: ArrayMesh = null
 	var t := _current_part_type()
 	var sx := size_x.value
@@ -620,6 +627,7 @@ func _generate_part():
 		_refresh_asset_list()
 		_refresh_hierarchy()
 		_update_properties_from_selection()
+		_push_command(before_gen, _snapshot_asset(), "Generate Empty Point")
 		status_label.text = "Generated Empty Point"
 		return
 	if mesh:
@@ -635,6 +643,7 @@ func _generate_part():
 		_refresh_asset_list()
 		_refresh_hierarchy()
 		_update_properties_from_selection()
+		_push_command(before_gen, _snapshot_asset(), "Generate " + t)
 		status_label.text = "Generated " + t
 
 
@@ -642,11 +651,13 @@ func _add_part_to_asset():
 	status_label.text = "Parts are added automatically on Generate"
 
 func _clear_parts():
+	var before_clear := _snapshot_asset()
 	asset.parts.clear()
 	viewport.clear_parts()
 	viewport.set_asset(asset)
 	_refresh_asset_list()
 	_refresh_hierarchy()
+	_push_command(before_clear, _snapshot_asset(), "Clear Parts")
 	status_label.text = "Parts cleared"
 
 func _scale_current():
@@ -672,6 +683,7 @@ func _mirror_current():
 	status_label.text = "Mirrored" 
 
 func _generate_texture():
+	var before_tex := _snapshot_asset()
 	var params := MeshyTextureGenerator.Params.new()
 	params.texture_size = int(tex_size_opt.get_item_text(tex_size_opt.selected))
 	params.style = tex_style.get_item_text(tex_style.selected)
@@ -693,6 +705,7 @@ func _generate_texture():
 	material_slot.roughness_texture = rough_tex
 	material_slot.normal_texture = normal_tex
 	_update_viewport_material()
+	_push_command(before_tex, _snapshot_asset(), "Generate Texture")
 	status_label.text = "Texture generated"
 
 func _import_texture(slot: String):
@@ -773,10 +786,7 @@ func _export(fmt: String):
 
 func _on_part_moved(index: int, xf: Transform3D):
 	if index >= 0 and index < asset.parts.size():
-		var prev = asset.parts[index].transform
 		asset.parts[index].transform = xf
-		undo_stack.append({"index": index, "prev": prev, "new": xf})
-		redo_stack.clear()
 		if index == viewport.selected_index:
 			_update_properties_from_selection()
 
@@ -891,15 +901,19 @@ func _build_properties_dock(vbox: VBoxContainer):
 	prop_controls.append(prop_pos_y.get_parent())
 	prop_pos_z = _spin(t_box, "Pos Z", -1000, 1000, 0, 0.1)
 	prop_controls.append(prop_pos_z.get_parent())
+	prop_rot_x = _spin(t_box, "Rot X", -360, 360, 0, 1)
+	prop_controls.append(prop_rot_x.get_parent())
 	prop_rot_y = _spin(t_box, "Rot Y", -360, 360, 0, 1)
 	prop_controls.append(prop_rot_y.get_parent())
+	prop_rot_z = _spin(t_box, "Rot Z", -360, 360, 0, 1)
+	prop_controls.append(prop_rot_z.get_parent())
 	prop_scale_x = _spin(t_box, "Scale X", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_x.get_parent())
 	prop_scale_y = _spin(t_box, "Scale Y", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_y.get_parent())
 	prop_scale_z = _spin(t_box, "Scale Z", 0.01, 100, 1, 0.01)
 	prop_controls.append(prop_scale_z.get_parent())
-	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_y, prop_scale_x, prop_scale_y, prop_scale_z]:
+	for sb in [prop_pos_x, prop_pos_y, prop_pos_z, prop_rot_x, prop_rot_y, prop_rot_z, prop_scale_x, prop_scale_y, prop_scale_z]:
 		sb.value_changed.connect(_on_property_changed)
 
 	# Material foldable
@@ -1056,7 +1070,11 @@ func _update_multi_properties(ids: Array):
 	prop_selection_label.text = str(ids.size()) + " parts selected"
 
 func _on_property_changed(_v):
+	if updating_properties:
+		return
+	var before_prop := _snapshot_asset()
 	_apply_properties_to_selection()
+	_push_command(before_prop, _snapshot_asset(), "Property")
 
 func _apply_properties_to_selection():
 	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
@@ -1069,9 +1087,9 @@ func _apply_properties_to_selection():
 	var node = viewport.part_nodes[viewport.selected_index]
 	var node_xf: Transform3D = node.transform
 	node_xf.origin = Vector3(prop_pos_x.value, prop_pos_y.value, prop_pos_z.value)
-	var rot := deg_to_rad(prop_rot_y.value)
+	var eul := Vector3(deg_to_rad(prop_rot_x.value), deg_to_rad(prop_rot_y.value), deg_to_rad(prop_rot_z.value))
 	var sc := Vector3(prop_scale_x.value, prop_scale_y.value, prop_scale_z.value)
-	node_xf.basis = Basis().rotated(Vector3.UP, rot).scaled(sc)
+	node_xf.basis = Basis.from_euler(eul).scaled(sc)
 	node.transform = node_xf
 	asset.parts[viewport.selected_index].transform = node_xf
 
@@ -1113,33 +1131,97 @@ func _on_hierarchy_selected():
 	if idx >= 0 and idx < viewport.part_nodes.size():
 		viewport.select_part(idx)
 
+func _snapshot_asset() -> Dictionary:
+	var data := {"parts": [], "slots": []}
+	for p in asset.parts:
+		data["parts"].append({
+			"name": p.part_name, "mesh": p.mesh, "transform": p.transform,
+			"material_slot": p.material_slot, "visible": p.visible,
+			"parent_index": p.parent_index,
+		})
+	for slot in asset.material_slots:
+		data["slots"].append({
+			"name": slot.slot_name, "color": slot.albedo_color,
+			"roughness": slot.roughness, "metallic": slot.metallic,
+			"albedo": slot.albedo_texture, "roughness_tex": slot.roughness_texture,
+			"normal": slot.normal_texture, "height": slot.height_texture,
+		})
+	return data
+
+func _restore_asset(data: Dictionary):
+	asset.parts.clear()
+	asset.material_slots.clear()
+	for sd in data.get("slots", []):
+		var slot := MeshyMaterialSlot.new()
+		slot.slot_name = sd.get("name", "Material")
+		slot.albedo_color = sd.get("color", Color(0.6,0.45,0.3,1))
+		slot.roughness = sd.get("roughness", 0.85)
+		slot.metallic = sd.get("metallic", 0.0)
+		slot.albedo_texture = sd.get("albedo")
+		slot.roughness_texture = sd.get("roughness_tex")
+		slot.normal_texture = sd.get("normal")
+		slot.height_texture = sd.get("height")
+		asset.add_material_slot(slot)
+	for pd in data.get("parts", []):
+		var p := MeshyPartData.new()
+		p.part_name = pd.get("name", "Part")
+		p.mesh = pd.get("mesh")
+		p.transform = pd.get("transform", Transform3D.IDENTITY)
+		p.material_slot = pd.get("material_slot", -1)
+		p.visible = pd.get("visible", true)
+		p.parent_index = pd.get("parent_index", -1)
+		asset.add_part(p)
+	if asset.material_slots.is_empty():
+		material_slot = MeshyMaterialSlot.new()
+		asset.add_material_slot(material_slot)
+	else:
+		material_slot = asset.material_slots[0]
+	viewport.deselect()
+	viewport.set_asset(asset)
+	_refresh_asset_list()
+	_refresh_hierarchy()
+	_update_properties_from_selection()
+	_update_viewport_material()
+
+func _push_command(before: Dictionary, after: Dictionary, label: String):
+	if before == after:
+		return
+	undo_stack.append({"before": before, "after": after, "label": label})
+	redo_stack.clear()
+	status_label.text = label
+
+func _record_action(label: String, callable: Callable):
+	var before := _snapshot_asset()
+	callable.call()
+	_push_command(before, _snapshot_asset(), label)
+
+func _on_interaction_started():
+	interaction_snapshot = _snapshot_asset()
+
+func _on_interaction_ended():
+	if interaction_snapshot.is_empty():
+		return
+	_push_command(interaction_snapshot, _snapshot_asset(), "Transform")
+	interaction_snapshot = {}
+
 func _undo():
 	if undo_stack.is_empty():
 		return
 	var cmd = undo_stack.pop_back()
-	var idx = cmd["index"]
-	if idx < 0 or idx >= asset.parts.size():
-		return
-	asset.parts[idx].transform = cmd["prev"]
-	if idx < viewport.part_nodes.size() and is_instance_valid(viewport.part_nodes[idx]):
-		viewport.part_nodes[idx].transform = cmd["prev"]
+	_restore_asset(cmd["before"])
 	redo_stack.append(cmd)
-	status_label.text = "Undo"
+	status_label.text = "Undo: " + str(cmd.get("label", ""))
 
 func _redo():
 	if redo_stack.is_empty():
 		return
 	var cmd = redo_stack.pop_back()
-	var idx = cmd["index"]
-	if idx < 0 or idx >= asset.parts.size():
-		return
-	asset.parts[idx].transform = cmd["new"]
-	if idx < viewport.part_nodes.size() and is_instance_valid(viewport.part_nodes[idx]):
-		viewport.part_nodes[idx].transform = cmd["new"]
+	_restore_asset(cmd["after"])
 	undo_stack.append(cmd)
-	status_label.text = "Redo"
+	status_label.text = "Redo: " + str(cmd.get("label", ""))
 
 func _update_properties_from_selection():
+	updating_properties = true
 	var has_sel := (viewport.selected_index >= 0 and viewport.selected_index < asset.parts.size()) or (viewport.selected_preview and viewport.preview_node and is_instance_valid(viewport.preview_node))
 	if not has_sel:
 		prop_empty_label.visible = true
@@ -1150,6 +1232,7 @@ func _update_properties_from_selection():
 		for f in prop_folds:
 			if is_instance_valid(f):
 				f.visible = false
+		updating_properties = false
 		return
 	prop_empty_label.visible = false
 	for f in prop_folds:
@@ -1161,6 +1244,7 @@ func _update_properties_from_selection():
 		ids = [viewport.selected_index]
 	if ids.size() > 1:
 		_update_multi_properties(ids)
+		updating_properties = false
 		return
 
 	for c in prop_controls:
@@ -1172,6 +1256,10 @@ func _update_properties_from_selection():
 		prop_pos_x.value = xf.origin.x
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
+		var eul: Vector3 = xf.basis.get_euler()
+		prop_rot_x.value = rad_to_deg(eul.x)
+		prop_rot_y.value = rad_to_deg(eul.y)
+		prop_rot_z.value = rad_to_deg(eul.z)
 		prop_scale_x.value = xf.basis.x.length()
 		prop_scale_y.value = xf.basis.y.length()
 		prop_scale_z.value = xf.basis.z.length()
@@ -1181,10 +1269,16 @@ func _update_properties_from_selection():
 		prop_pos_x.value = xf.origin.x
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
+		var eul: Vector3 = xf.basis.get_euler()
+		prop_rot_x.value = rad_to_deg(eul.x)
+		prop_rot_y.value = rad_to_deg(eul.y)
+		prop_rot_z.value = rad_to_deg(eul.z)
 		prop_scale_x.value = xf.basis.x.length()
 		prop_scale_y.value = xf.basis.y.length()
 		prop_scale_z.value = xf.basis.z.length()
 
+
+	updating_properties = false
 
 func _build_menubar(menubar: MenuBar):
 	var file_menu := PopupMenu.new()
@@ -1779,9 +1873,18 @@ func _build_asset_parts_dock(vbox: VBoxContainer):
 func _on_reparent_requested(child_index: int, new_parent_index: int):
 	if child_index < 0 or child_index >= asset.parts.size():
 		return
+	# Prevent parenting to a descendant
+	var cur := new_parent_index
+	while cur >= 0 and cur < asset.parts.size():
+		if cur == child_index:
+			status_label.text = "Cannot parent a part to its own child"
+			return
+		cur = asset.parts[cur].parent_index
+	var before_rep := _snapshot_asset()
 	asset.parts[child_index].parent_index = new_parent_index
 	viewport.set_asset(asset)
 	_refresh_hierarchy()
+	_push_command(before_rep, _snapshot_asset(), "Reparent")
 	status_label.text = "Reparented part " + str(child_index) + " to " + str(new_parent_index)
 
 func _init_hotkeys():
@@ -1846,6 +1949,19 @@ func _input(event: InputEvent):
 		get_viewport().set_input_as_handled()
 		return
 
+	# Undo / redo
+	if ctrl and k.keycode == KEY_Z:
+		if k.shift_pressed:
+			_redo()
+		else:
+			_undo()
+		get_viewport().set_input_as_handled()
+		return
+	if ctrl and k.keycode == KEY_Y:
+		_redo()
+		get_viewport().set_input_as_handled()
+		return
+
 	# Ctrl+A select all
 	if ctrl and k.keycode == hotkeys["select_all"]:
 		viewport.select_all()
@@ -1907,6 +2023,7 @@ func _input(event: InputEvent):
 		return
 
 func _delete_selected():
+	var before_del := _snapshot_asset()
 	var ids = viewport.selected_indices
 	if ids.is_empty():
 		return
@@ -1919,6 +2036,7 @@ func _delete_selected():
 	viewport.set_asset(asset)
 	_refresh_asset_list()
 	_refresh_hierarchy()
+	_push_command(before_del, _snapshot_asset(), "Delete")
 	status_label.text = "Deleted parts"
 
 func _frame_selection():

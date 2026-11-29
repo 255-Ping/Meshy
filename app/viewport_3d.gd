@@ -3,6 +3,8 @@ class_name MeshyViewport
 
 signal part_selected(index: int)
 signal part_moved(index: int, transform: Transform3D)
+signal interaction_started
+signal interaction_ended
 
 var subviewport_container: SubViewportContainer
 var subviewport: SubViewport
@@ -212,6 +214,26 @@ func _build_gizmo():
 			shaft.rotation_degrees = Vector3(-90,0,0)
 			tip.rotation_degrees = Vector3(-90,0,0)
 
+	# Rotate rings
+	for i in range(3):
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.42
+		torus.outer_radius = 0.46
+		ring.mesh = torus
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.no_depth_test = true
+		rmat.albedo_color = [Color(0.2,0.9,0.9), Color(0.9,0.3,0.9), Color(0.9,0.9,0.2)][i]
+		ring.material_override = rmat
+		ring.set_meta("axis", i)
+		ring.set_meta("mode", "rotate")
+		gizmo_root.add_child(ring)
+		gizmo_handles.append(ring)
+	gizmo_handles[9].rotation_degrees = Vector3(90, 0, 0)
+	gizmo_handles[10].rotation_degrees = Vector3(0, 0, 0)
+	gizmo_handles[11].rotation_degrees = Vector3(90, 0, 90)
+
 func _update_camera():
 	if camera == null:
 		return
@@ -234,7 +256,12 @@ func _on_gui_input(event):
 					dragging_part = true
 					drag_axis = axis
 					set_meta("drag_mode", mode)
+					emit_signal("interaction_started")
 					drag_start_mouse = event.position
+					if selected_index >= 0 and selected_index < part_nodes.size():
+						drag_start_basis = part_nodes[selected_index].transform.basis
+					elif preview_node and is_instance_valid(preview_node):
+						drag_start_basis = preview_node.transform.basis
 					var _node = null
 					if selected_index >= 0 and selected_index < part_nodes.size():
 						_node = part_nodes[selected_index]
@@ -249,6 +276,7 @@ func _on_gui_input(event):
 				var idx := _pick_part(event.position)
 				if idx >= 0:
 					select_part(idx)
+					emit_signal("interaction_started")
 					dragging_part = true
 					drag_axis = -1
 					if idx < part_nodes.size():
@@ -257,6 +285,7 @@ func _on_gui_input(event):
 						if hit != null:
 							drag_offset = part_nodes[idx].position - hit
 				elif idx == -2 and preview_node and is_instance_valid(preview_node):
+					emit_signal("interaction_started")
 					_clear_all_highlights()
 					# select preview
 					selected_preview = true
@@ -279,6 +308,7 @@ func _on_gui_input(event):
 				dragging_gizmo = false
 				drag_axis = -1
 				set_meta("dragging", false)
+				emit_signal("interaction_ended")
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			set_meta("panning", event.pressed)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -293,6 +323,8 @@ func _on_gui_input(event):
 				var mode: String = get_meta("drag_mode", "translate")
 				if mode == "scale":
 					_drag_scale(event.position)
+				elif mode == "rotate":
+					_drag_rotate(event.position)
 				else:
 					_drag_axis(event.position)
 			elif selected_index >= 0 and selected_index < part_nodes.size():
@@ -338,6 +370,26 @@ func _drag_axis(mouse_pos: Vector2):
 		return
 	var t := (axis_vec.dot(w) - w.dot(dir) * a_dot_d) / denom
 	node.position = _drag_snap(p0 + axis_vec * t)
+	if selected_index >= 0 and selected_index < part_nodes.size():
+		emit_signal("part_moved", selected_index, node.transform)
+
+func _drag_rotate(mouse_pos: Vector2):
+	var node = null
+	if selected_index >= 0 and selected_index < part_nodes.size():
+		node = part_nodes[selected_index]
+	elif selected_preview and preview_node and is_instance_valid(preview_node):
+		node = preview_node
+	if node == null:
+		return
+	var delta_px := mouse_pos - drag_start_mouse
+	var angle := deg_to_rad(delta_px.x * 0.5)
+	var axis := Vector3.ZERO
+	match drag_axis:
+		0: axis = Vector3.RIGHT
+		1: axis = Vector3.UP
+		2: axis = Vector3.FORWARD
+	var rot_basis := Basis(axis, angle)
+	node.transform = Transform3D(rot_basis * drag_start_basis, node.position)
 	if selected_index >= 0 and selected_index < part_nodes.size():
 		emit_signal("part_moved", selected_index, node.transform)
 
