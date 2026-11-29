@@ -6,7 +6,7 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 
 ## Console
 
-The bottom **Console** dock logs status messages, warnings, and errors (with color-coded levels). Use **Clear Console** to empty it.
+The bottom **Console** dock logs status messages, warnings, and errors (with color-coded levels) and auto-scrolls to the newest line. Use **Clear Console** to empty it. Type commands in the input field; `help` lists them. Examples: `select all`, `generate plank`, `move 1 0 0`, `grid off`, `export glb`.
 
 ## Viewport Controls
 

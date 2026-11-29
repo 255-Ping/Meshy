@@ -63,6 +63,7 @@ var hotkeys: Dictionary = {}
 var hotkey_wait_action: String = ""
 var hotkey_buttons: Dictionary = {}
 var console_label: RichTextLabel
+var console_input: LineEdit
 var log_entries: Array = []
 var hierarchy_tree: Tree
 var prop_selection_label: Label
@@ -1885,12 +1886,166 @@ func _build_console_dock(vbox: VBoxContainer):
 	console_label.custom_minimum_size = Vector2(0, 30)
 	console_label.scroll_active = true
 	console_label.bbcode_enabled = true
-	console_label.fit_content = true
+	console_label.fit_content = false
 	vbox.add_child(console_label)
+	console_input = LineEdit.new()
+	console_input.placeholder_text = "Type a command (help)"
+	vbox.add_child(console_input)
+	console_input.text_submitted.connect(_on_console_command)
 	var clear_btn := Button.new()
 	clear_btn.text = "Clear Console"
 	clear_btn.pressed.connect(_clear_console)
 	vbox.add_child(clear_btn)
+
+func _on_console_command(text: String):
+	var raw := text.strip_edges()
+	if raw == "":
+		return
+	console_input.clear()
+	_log("> " + raw)
+	var parts := raw.split(" ", false)
+	var cmd := parts[0].to_lower()
+	var args: Array = parts.slice(1)
+	match cmd:
+		"help", "?":
+			_log("Commands: help, clear, stat, select <name|index|all>, deselect, delete, generate <type>, rename <name>, move <x> <y> <z>, rot <x> <y> <z>, scale <x> <y> <z>, wireframe <on|off>, grid <on|off>, flat <on|off>, snap <on|off|value>, light <daylight|overcast|forge>, export <glb|gltf|obj|tres>, save, load <path>")
+		"clear":
+			_clear_console()
+		"stat":
+			_log("Parts: " + str(asset.parts.size()) + " | Selected: " + str(viewport.selected_indices.size()))
+		"select":
+			_console_select(args)
+		"deselect":
+			viewport.deselect()
+			_log("Deselected")
+		"delete":
+			_delete_selected()
+		"generate":
+			if args.is_empty():
+				_log("Usage: generate <type>", "warning")
+			else:
+				var wanted: String = args[0].to_lower()
+				for i in range(part_type_option.item_count):
+					if part_type_option.get_item_text(i).to_lower() == wanted:
+						part_type_option.select(i)
+						_generate_part()
+						return
+				_log("Unknown part type: " + wanted, "warning")
+		"rename":
+			if args.is_empty():
+				_log("Usage: rename <name>", "warning")
+			elif viewport.selected_indices.size() == 1:
+				var idx = viewport.selected_indices[0]
+				asset.parts[idx].part_name = args[0]
+				_refresh_hierarchy()
+				_log("Renamed part " + str(idx))
+			else:
+				_log("Select exactly one part first", "warning")
+		"move", "rot", "scale":
+			_console_transform(cmd, args)
+		"wireframe":
+			if args.size() > 0:
+				wire_check.button_pressed = args[0].to_lower() == "on"
+		"grid":
+			if args.size() > 0:
+				grid_check.button_pressed = args[0].to_lower() == "on"
+		"flat":
+			if args.size() > 0:
+				flat_check.button_pressed = args[0].to_lower() == "on"
+		"snap":
+			_console_snap(args)
+		"light":
+			if args.is_empty():
+				_log("Usage: light <daylight|overcast|forge>", "warning")
+			else:
+				for i in range(lighting_opt.item_count):
+					if lighting_opt.get_item_text(i) == args[0].to_lower():
+						lighting_opt.select(i)
+						viewport.set_lighting_preset(args[0].to_lower())
+						return
+				_log("Unknown lighting preset", "warning")
+		"export":
+			if args.is_empty():
+				_log("Usage: export <glb|gltf|obj|tres>", "warning")
+			else:
+				_export(args[0].to_lower())
+		"save":
+			_open_save_project_dialog()
+		"load":
+			if args.is_empty():
+				_open_load_project_dialog()
+			else:
+				var res = load(args[0])
+				if res is MeshyAssetData:
+					asset = res
+					viewport.set_asset(asset)
+					_refresh_hierarchy()
+					_log("Loaded: " + args[0])
+				else:
+					_log("Failed to load: " + args[0], "error")
+		_:
+			_log("Unknown command: " + cmd + " (try help)", "warning")
+
+func _console_select(args: Array):
+	if args.is_empty():
+		_log("Usage: select <name|index|all>", "warning")
+		return
+	if args[0].to_lower() == "all":
+		viewport.select_all()
+		_update_properties_from_selection()
+		_log("Selected all")
+		return
+	var q: String = args[0].to_lower()
+	for i in range(asset.parts.size()):
+		var n: String = asset.parts[i].part_name.to_lower()
+		if n == q or str(i) == q:
+			viewport.select_part(i)
+			_update_properties_from_selection()
+			_log("Selected part " + str(i))
+			return
+	_log("Part not found: " + args[0], "warning")
+
+func _console_transform(cmd: String, args: Array):
+	if viewport.selected_indices.is_empty():
+		_log("Select a part first", "warning")
+		return
+	if args.size() < 3:
+		_log("Usage: " + cmd + " <x> <y> <z>", "warning")
+		return
+	var v: Vector3 = Vector3(float(args[0]), float(args[1]), float(args[2]))
+	var before := _snapshot_asset()
+	for i in viewport.selected_indices:
+		if i >= asset.parts.size():
+			continue
+		var xf: Transform3D = asset.parts[i].transform
+		if cmd == "move":
+			xf.origin = v
+		elif cmd == "rot":
+			var rb: Basis = xf.basis
+			rb.x = rb.x.normalized(); rb.y = rb.y.normalized(); rb.z = rb.z.normalized()
+			var sc := Vector3(xf.basis.x.length(), xf.basis.y.length(), xf.basis.z.length())
+			xf.basis = Basis.from_euler(Vector3(deg_to_rad(v.x), deg_to_rad(v.y), deg_to_rad(v.z))).scaled(sc)
+		elif cmd == "scale":
+			var rb: Basis = xf.basis
+			rb.x = rb.x.normalized(); rb.y = rb.y.normalized(); rb.z = rb.z.normalized()
+			xf.basis = rb.scaled(v)
+		asset.parts[i].transform = xf
+	viewport.set_asset(asset)
+	_log(cmd + " applied")
+	_push_command(before, _snapshot_asset(), "Console " + cmd)
+
+func _console_snap(args: Array):
+	if args.is_empty():
+		_log("Usage: snap <on|off|value>", "warning")
+		return
+	if args[0].to_lower() == "on":
+		viewport.snap_enabled = true
+	elif args[0].to_lower() == "off":
+		viewport.snap_enabled = false
+	else:
+		viewport.snap_size = max(0.01, float(args[0]))
+		viewport.snap_enabled = true
+	_log("Snap set")
 
 func _clear_console():
 	log_entries.clear()
@@ -1911,7 +2066,7 @@ func _log(message: String, level: String = "info"):
 		log_entries.pop_front()
 	if console_label:
 		console_label.text = "\n".join(log_entries)
-		console_label.scroll_to_line(console_label.get_line_count() - 1)
+		console_label.call_deferred("scroll_to_line", console_label.get_line_count() - 1)
 	status_label.text = message
 
 func _on_reparent_requested(child_index: int, new_parent_index: int):
