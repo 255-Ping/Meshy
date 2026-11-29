@@ -58,6 +58,7 @@ var undo_stack: Array = []
 var redo_stack: Array = []
 var interaction_snapshot: Dictionary = {}
 var updating_properties: bool = false
+var last_property_time: int = 0
 var hotkeys: Dictionary = {}
 var hotkey_wait_action: String = ""
 var hotkey_buttons: Dictionary = {}
@@ -716,6 +717,7 @@ func _import_texture(slot: String):
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.filters = PackedStringArray(["*.png ; PNG", "*.jpg ; JPG", "*.jpeg ; JPEG", "*.webp ; WebP"])
 	dialog.file_selected.connect(func(path):
+		var before_import := _snapshot_asset()
 		var tex := MeshyTextureImporter.import_image(path)
 		if tex == null:
 			status_label.text = "Import failed: " + path
@@ -728,6 +730,7 @@ func _import_texture(slot: String):
 			"normal":
 				material_slot.normal_texture = tex
 		_update_viewport_material()
+		_push_command(before_import, _snapshot_asset(), "Import " + slot)
 		status_label.text = "Imported " + slot
 		dialog.queue_free()
 	)
@@ -1074,7 +1077,16 @@ func _on_property_changed(_v):
 		return
 	var before_prop := _snapshot_asset()
 	_apply_properties_to_selection()
-	_push_command(before_prop, _snapshot_asset(), "Property")
+	var after := _snapshot_asset()
+	var now := Time.get_ticks_msec()
+	if not undo_stack.is_empty() and undo_stack.back().get("label", "") == "Property" and now - last_property_time < 700:
+		undo_stack.back()["after"] = after
+	else:
+		undo_stack.append({"before": before_prop, "after": after, "label": "Property"})
+		if undo_stack.size() > 100:
+			undo_stack.pop_front()
+	redo_stack.clear()
+	last_property_time = now
 
 func _apply_properties_to_selection():
 	if viewport.selected_index < 0 or viewport.selected_index >= asset.parts.size():
@@ -1187,6 +1199,8 @@ func _push_command(before: Dictionary, after: Dictionary, label: String):
 	if before == after:
 		return
 	undo_stack.append({"before": before, "after": after, "label": label})
+	if undo_stack.size() > 100:
+		undo_stack.pop_front()
 	redo_stack.clear()
 	status_label.text = label
 
@@ -1535,6 +1549,7 @@ func _open_color_window(target: String = "albedo"):
 	var apply_btn := Button.new()
 	apply_btn.text = "Apply"
 	apply_btn.pressed.connect(func():
+		var before_col := _snapshot_asset()
 		if target == "base" and base_color_swatch:
 			base_color_swatch.color = picker.color
 		elif target == "accent" and accent_color_swatch:
@@ -1543,6 +1558,7 @@ func _open_color_window(target: String = "albedo"):
 			material_slot.albedo_color = picker.color
 			prop_color_swatch.color = picker.color
 			_update_viewport_material()
+		_push_command(before_col, _snapshot_asset(), "Color")
 		win.queue_free()
 	)
 	color_content.add_child(apply_btn)
@@ -1905,6 +1921,23 @@ func _init_hotkeys():
 		"deselect": KEY_ESCAPE, "frame": KEY_F,
 		"grid": KEY_G, "wireframe": KEY_W,
 	}
+	var path := OS.get_user_data_dir().path_join("hotkeys.json")
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f:
+			var saved = JSON.parse_string(f.get_as_text())
+			f.close()
+			if saved is Dictionary:
+				for k in hotkeys.keys():
+					if saved.has(k):
+						hotkeys[k] = int(saved[k])
+
+func _save_hotkeys():
+	var path := OS.get_user_data_dir().path_join("hotkeys.json")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(hotkeys))
+		f.close()
 
 static func _key_name(code: int) -> String:
 	if code >= KEY_A and code <= KEY_Z:
@@ -1930,6 +1963,7 @@ func _input(event: InputEvent):
 		return
 	if hotkey_wait_action != "":
 		hotkeys[hotkey_wait_action] = k.keycode
+		_save_hotkeys()
 		var btn = hotkey_buttons.get(hotkey_wait_action)
 		if btn:
 			btn.text = _key_name(k.keycode)
