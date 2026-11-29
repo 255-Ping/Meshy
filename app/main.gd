@@ -404,6 +404,23 @@ func _close_start_menu():
 	if main_ui_root:
 		main_ui_root.visible = true
 
+func _new_project():
+	_close_start_menu()
+	asset = MeshyAssetData.new()
+	asset.asset_name = "Untitled"
+	material_slot = MeshyMaterialSlot.new()
+	material_slot.slot_name = "Wood"
+	asset.add_material_slot(material_slot)
+	viewport.deselect()
+	viewport.clear_parts()
+	viewport.set_asset(asset)
+	_refresh_hierarchy()
+	_update_viewport_material()
+	_update_properties_from_selection()
+	asset_dirty = false
+	_update_title()
+	_log("New model created", "success")
+
 func _load_project(path: String):
 	var res = load(path)
 	if not (res is MeshyAssetData):
@@ -1571,12 +1588,7 @@ func _build_menubar(menubar: MenuBar):
 func _on_menu_id(id: int):
 	match id:
 		100:
-			asset = MeshyAssetData.new()
-			asset.asset_name = "VikingProp"
-			asset.add_material_slot(material_slot)
-			viewport.clear_parts()
-			viewport.set_asset(asset)
-			_log("New asset")
+			_new_project()
 		101, 600:
 			_open_export_window()
 		103:
@@ -1955,7 +1967,7 @@ func _open_export_window():
 	win.close_requested.connect(win.queue_free)
 	_add_resize_edges(win)
 	_track_window(win, "export")
-	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
+	win.popup_centered(Vector2i(560, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_settings_window():
 	var win := Window.new()
