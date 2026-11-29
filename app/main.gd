@@ -46,6 +46,7 @@ var set_flat_toggle: CheckBox
 var syncing_viewport_ui: bool = false
 var recent_files: Array = []
 var last_save_path: String = ""
+var current_project_path: String = ""
 var asset_dirty: bool = false
 var console_history: Array = []
 var console_history_index: int = -1
@@ -336,6 +337,7 @@ func _load_app_settings():
 		return
 	recent_files = data.get("recent_files", [])
 	last_save_path = str(data.get("last_save_path", ""))
+	current_project_path = str(data.get("current_project_path", ""))
 	console_history = data.get("console_history", [])
 	window_states = data.get("window_states", {})
 	show_start_menu = bool(data.get("show_start_menu", true))
@@ -354,6 +356,7 @@ func _save_app_settings():
 		"show_start_menu": show_start_menu,
 		"export_dir": export_dir,
 		"last_export_name": export_name.text if export_name else "meshy_model",
+		"current_project_path": current_project_path,
 	}))
 	f.close()
 
@@ -417,6 +420,7 @@ func _new_project():
 	_refresh_hierarchy()
 	_update_viewport_material()
 	_update_properties_from_selection()
+	current_project_path = ""
 	asset_dirty = false
 	_update_title()
 	_log("New model created", "success")
@@ -435,6 +439,7 @@ func _load_project(path: String):
 	viewport.set_asset(asset)
 	_refresh_hierarchy()
 	_update_viewport_material()
+	current_project_path = path
 	asset_dirty = false
 	_update_title()
 	_add_recent_file(path)
@@ -1533,7 +1538,8 @@ func _build_menubar(menubar: MenuBar):
 	file_menu.add_item("Export Window", 101)
 	file_menu.add_item("Settings Window", 102)
 	file_menu.add_separator()
-	file_menu.add_item("Save Project", 103)
+	file_menu.add_item("Save", 103)
+	file_menu.add_item("Save As...", 105)
 	file_menu.add_item("Load Project", 104)
 	file_menu.add_separator()
 	file_menu.add_item("Quit", 199)
@@ -1551,14 +1557,6 @@ func _build_menubar(menubar: MenuBar):
 	edit_menu.add_item("Redo", 211)
 	edit_menu.id_pressed.connect(_on_menu_id)
 	menubar.add_child(edit_menu)
-
-	var gen_menu := PopupMenu.new()
-	gen_menu.name = "Generate"
-	gen_menu.title = "Generate"
-	gen_menu.add_item("Generate Part", 300)
-	gen_menu.add_item("Generate Texture", 301)
-	gen_menu.id_pressed.connect(_on_menu_id)
-	menubar.add_child(gen_menu)
 
 	var view_menu := PopupMenu.new()
 	view_menu.name = "View"
@@ -1592,6 +1590,8 @@ func _on_menu_id(id: int):
 		101, 600:
 			_open_export_window()
 		103:
+			_save_project_quick()
+		105:
 			_open_save_project_dialog()
 		104:
 			_open_load_project_dialog()
@@ -1624,6 +1624,19 @@ func _on_menu_id(id: int):
 		502:
 			_apply_dock_preset("Default")
 
+func _save_project_quick():
+	if current_project_path == "":
+		_open_save_project_dialog()
+		return
+	var err := ResourceSaver.save(asset, current_project_path)
+	if err == OK:
+		asset_dirty = false
+		_update_title()
+		_add_recent_file(current_project_path)
+		_log("Saved: " + current_project_path, "success")
+	else:
+		_log("Save failed: " + str(err), "error")
+
 func _open_save_project_dialog():
 	var dlg := FileDialog.new()
 	dlg.theme = self.theme
@@ -1636,6 +1649,7 @@ func _open_save_project_dialog():
 	dlg.file_selected.connect(func(path):
 		var err := ResourceSaver.save(asset, path)
 		if err == OK:
+			current_project_path = path
 			asset_dirty = false
 			_update_title()
 			_add_recent_file(path)
@@ -1666,6 +1680,7 @@ func _open_load_project_dialog():
 			viewport.set_asset(asset)
 			_refresh_asset_list()
 			_refresh_hierarchy()
+			current_project_path = path
 			asset_dirty = false
 			_update_title()
 			_add_recent_file(path)
