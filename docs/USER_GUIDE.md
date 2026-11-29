@@ -4,6 +4,10 @@
 
 Tools and Properties panels use foldable sections (click the header to expand/collapse).
 
+## Console
+
+The bottom **Console** dock logs status messages, warnings, and errors (with color-coded levels). Use **Clear Console** to empty it.
+
 ## Viewport Controls
 
 | Action | Input |
@@ -82,7 +86,7 @@ FBX is not natively writable; use the GLB export plus the external CLI hook in `
 
 ## Docks & Windows
 
-Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the center, Properties on the right, Asset Parts at the bottom.
+Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the center, Properties on the right, Console at the bottom.
 
 - Docks are resizable (drag split edges) and tabbable (drag tabs within a region).
 - **Docks → Dock Layout Editor**: show/hide docks, move a dock to any region, save a preset.

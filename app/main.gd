@@ -44,7 +44,7 @@ var right_split: HSplitContainer
 var mid_split: VSplitContainer
 var viewport_dock_panel: PanelContainer
 var hierarchy_dock_panel: PanelContainer
-var asset_parts_dock_panel: PanelContainer
+var console_dock_panel: PanelContainer
 var center_container: VBoxContainer
 var left_dock_container: VBoxContainer
 var right_dock_container: VBoxContainer
@@ -62,7 +62,8 @@ var last_property_time: int = 0
 var hotkeys: Dictionary = {}
 var hotkey_wait_action: String = ""
 var hotkey_buttons: Dictionary = {}
-var asset_parts_list: ItemList
+var console_label: RichTextLabel
+var log_entries: Array = []
 var hierarchy_tree: Tree
 var prop_selection_label: Label
 var prop_pos_x: SpinBox
@@ -335,14 +336,14 @@ func _build_layout():
 	left_dock_panel = _create_dock("Tools", _build_tools_dock)
 	right_dock_panel = _create_dock("Properties", _build_properties_dock)
 	hierarchy_dock_panel = _create_dock("Hierarchy", _build_hierarchy_dock)
-	asset_parts_dock_panel = _create_dock("Asset Parts", _build_asset_parts_dock)
+	console_dock_panel = _create_dock("Console", _build_console_dock)
 	viewport_dock_panel = _create_dock("Viewport", _build_viewport_dock)
 
 	# Default placement
 	_place_dock(left_dock_panel, left_region)
 	_place_dock(right_dock_panel, right_region)
 	_place_dock(hierarchy_dock_panel, left_region)
-	_place_dock(asset_parts_dock_panel, bottom_region)
+	_place_dock(console_dock_panel, bottom_region)
 	_place_dock(viewport_dock_panel, center_region)
 	left_region.current_tab = 0
 
@@ -355,7 +356,7 @@ func _build_layout():
 	status_bar.custom_minimum_size = Vector2(0, 22)
 	root_vbox.add_child(status_bar)
 	status_label = Label.new()
-	status_label.text = "Ready"
+	_log("Ready")
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_bar.add_child(status_label)
 	version_label = Label.new()
@@ -387,7 +388,7 @@ func _update_all_region_tabs():
 		_update_region_tabs(r)
 
 func _apply_dock_visibility():
-	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, console_dock_panel, viewport_dock_panel]:
 		var t = panel.get_meta("dock_title")
 		var preset = dock_presets.get("Default", {})
 		if preset.has(t):
@@ -486,11 +487,11 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 
 func _apply_dock_preset(preset_name: String):
 	if not dock_presets.has(preset_name):
-		status_label.text = "Preset not found: " + preset_name
+		_log("Preset not found: " + preset_name, "warning")
 		return
 	var preset = dock_presets[preset_name]
 	var region_map = {"Left": left_region, "Right": right_region, "Bottom": bottom_region, "Center": center_region}
-	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, console_dock_panel, viewport_dock_panel]:
 		var t = panel.get_meta("dock_title")
 		if not preset.has(t):
 			continue
@@ -503,15 +504,15 @@ func _apply_dock_preset(preset_name: String):
 			if panel.get_parent():
 				panel.get_parent().remove_child(panel)
 	_update_all_region_tabs()
-	status_label.text = "Loaded preset: " + preset_name
+	_log("Loaded preset: " + preset_name)
 
 func _save_dock_preset(preset_name: String):
 	if preset_name.strip_edges() == "":
-		status_label.text = "Preset name required"
+		_log("Preset name required", "warning")
 		return
 	var preset := {}
 	var region_names = {left_region: "Left", right_region: "Right", bottom_region: "Bottom", center_region: "Center"}
-	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, console_dock_panel, viewport_dock_panel]:
 		var t = panel.get_meta("dock_title")
 		var rname = "Center"
 		for reg in region_names:
@@ -521,7 +522,7 @@ func _save_dock_preset(preset_name: String):
 		preset[t] = {"region": rname, "visible": panel.get_parent() != null}
 	dock_presets[preset_name] = preset
 	_save_presets_to_disk()
-	status_label.text = "Saved preset: " + preset_name
+	_log("Saved preset: " + preset_name)
 
 
 func _load_presets_from_disk():
@@ -629,7 +630,7 @@ func _generate_part():
 		_refresh_hierarchy()
 		_update_properties_from_selection()
 		_push_command(before_gen, _snapshot_asset(), "Generate Empty Point")
-		status_label.text = "Generated Empty Point"
+		_log("Generated Empty Point")
 		return
 	if mesh:
 		var pd := MeshyPartData.new()
@@ -645,11 +646,11 @@ func _generate_part():
 		_refresh_hierarchy()
 		_update_properties_from_selection()
 		_push_command(before_gen, _snapshot_asset(), "Generate " + t)
-		status_label.text = "Generated " + t
+		_log("Generated " + t)
 
 
 func _add_part_to_asset():
-	status_label.text = "Parts are added automatically on Generate"
+	_log("Parts are added automatically on Generate")
 
 func _clear_parts():
 	var before_clear := _snapshot_asset()
@@ -659,7 +660,7 @@ func _clear_parts():
 	_refresh_asset_list()
 	_refresh_hierarchy()
 	_push_command(before_clear, _snapshot_asset(), "Clear Parts")
-	status_label.text = "Parts cleared"
+	_log("Parts cleared")
 
 func _scale_current():
 	if viewport.preview_node and is_instance_valid(viewport.preview_node):
@@ -668,7 +669,7 @@ func _scale_current():
 		var node = viewport.part_nodes[viewport.selected_index]
 		node.transform = Transform3D(node.transform.basis.scaled(Vector3(2,2,2)), node.transform.origin)
 		asset.parts[viewport.selected_index].transform = node.transform
-	status_label.text = "Scaled" 
+	_log("Scaled")
 
 func _mirror_current():
 	if viewport.preview_node and is_instance_valid(viewport.preview_node):
@@ -681,7 +682,7 @@ func _mirror_current():
 		b.x = -b.x
 		node.transform.basis = b
 		asset.parts[viewport.selected_index].transform = node.transform
-	status_label.text = "Mirrored" 
+	_log("Mirrored")
 
 func _generate_texture():
 	var before_tex := _snapshot_asset()
@@ -707,7 +708,7 @@ func _generate_texture():
 	material_slot.normal_texture = normal_tex
 	_update_viewport_material()
 	_push_command(before_tex, _snapshot_asset(), "Generate Texture")
-	status_label.text = "Texture generated"
+	_log("Texture generated")
 
 func _import_texture(slot: String):
 	var dialog := FileDialog.new()
@@ -720,7 +721,7 @@ func _import_texture(slot: String):
 		var before_import := _snapshot_asset()
 		var tex := MeshyTextureImporter.import_image(path)
 		if tex == null:
-			status_label.text = "Import failed: " + path
+			_log("Import failed: " + path, "error")
 			return
 		match slot:
 			"albedo":
@@ -731,7 +732,7 @@ func _import_texture(slot: String):
 				material_slot.normal_texture = tex
 		_update_viewport_material()
 		_push_command(before_import, _snapshot_asset(), "Import " + slot)
-		status_label.text = "Imported " + slot
+		_log("Imported " + slot)
 		dialog.queue_free()
 	)
 	add_child(dialog)
@@ -757,7 +758,7 @@ func _export(fmt: String):
 		pd.material_slot = 0
 		asset.add_part(pd)
 	if asset.parts.is_empty():
-		status_label.text = "Nothing to export"
+		_log("Nothing to export", "warning")
 		return
 	asset.asset_name = export_name.text
 	var opts: MeshyExportOptions = MeshyExportOptions.new()
@@ -773,19 +774,19 @@ func _export(fmt: String):
 		"glb":
 			path = base.path_join(export_name.text + ".glb")
 			var err: int = MeshyExporters.export_gltf(asset, opts, path)
-			status_label.text = "GLB export: " + str(err) + " -> " + path
+			_log("GLB export: " + str(err) + " -> " + path, "error" if err != OK else "success")
 		"gltf":
 			path = base.path_join(export_name.text + ".gltf")
 			var err: int = MeshyExporters.export_gltf(asset, opts, path)
-			status_label.text = "GLTF export: " + str(err) + " -> " + path
+			_log("GLTF export: " + str(err) + " -> " + path, "error" if err != OK else "success")
 		"obj":
 			path = base.path_join(export_name.text + ".obj")
 			var err: int = MeshyExporters.export_obj(asset, opts, path)
-			status_label.text = "OBJ export: " + str(err) + " -> " + path
+			_log("OBJ export: " + str(err) + " -> " + path, "error" if err != OK else "success")
 		"tres":
 			path = base.path_join(export_name.text + ".tres")
 			var err: int = MeshyExporters.export_tres(asset, opts, path)
-			status_label.text = "TRES export: " + str(err) + " -> " + path
+			_log("TRES export: " + str(err) + " -> " + path, "error" if err != OK else "success")
 
 func _on_part_moved(index: int, xf: Transform3D):
 	if index >= 0 and index < asset.parts.size():
@@ -795,9 +796,9 @@ func _on_part_moved(index: int, xf: Transform3D):
 
 func _on_part_selected(index: int):
 	if index >= 0:
-		status_label.text = "Selected part " + str(index)
+		_log("Selected part " + str(index))
 	else:
-		status_label.text = "No selection"
+		_log("No selection")
 	_update_properties_from_selection()
 
 func _build_tools_dock(vbox: VBoxContainer):
@@ -1012,9 +1013,7 @@ func _build_properties_dock(vbox: VBoxContainer):
 	s_box.add_child(regen)
 
 func _build_bottom_dock(vbox: VBoxContainer):
-	# legacy combined (kept for compatibility)
-	_build_hierarchy_dock(vbox)
-	_build_asset_parts_dock(vbox)
+	pass
 
 func _part_xf(i: int) -> Transform3D:
 	if i >= 0 and i < asset.parts.size():
@@ -1106,14 +1105,10 @@ func _apply_properties_to_selection():
 	asset.parts[viewport.selected_index].transform = node_xf
 
 func _regenerate_selected_shape():
-	status_label.text = "Shape regeneration not yet wired"
+	_log("Shape regeneration not yet wired", "warning")
 
 func _refresh_asset_list():
-	if asset_parts_list == null:
-		return
-	asset_parts_list.clear()
-	for i in range(asset.parts.size()):
-		asset_parts_list.add_item(str(i) + ": " + asset.parts[i].part_name)
+	pass
 
 func _refresh_hierarchy():
 	if hierarchy_tree == null:
@@ -1202,7 +1197,7 @@ func _push_command(before: Dictionary, after: Dictionary, label: String):
 	if undo_stack.size() > 100:
 		undo_stack.pop_front()
 	redo_stack.clear()
-	status_label.text = label
+	_log(label)
 
 func _record_action(label: String, callable: Callable):
 	var before := _snapshot_asset()
@@ -1224,7 +1219,7 @@ func _undo():
 	var cmd = undo_stack.pop_back()
 	_restore_asset(cmd["before"])
 	redo_stack.append(cmd)
-	status_label.text = "Undo: " + str(cmd.get("label", ""))
+	_log("Undo: " + str(cmd.get("label", "")))
 
 func _redo():
 	if redo_stack.is_empty():
@@ -1232,7 +1227,7 @@ func _redo():
 	var cmd = redo_stack.pop_back()
 	_restore_asset(cmd["after"])
 	undo_stack.append(cmd)
-	status_label.text = "Redo: " + str(cmd.get("label", ""))
+	_log("Redo: " + str(cmd.get("label", "")))
 
 func _update_properties_from_selection():
 	updating_properties = true
@@ -1370,7 +1365,7 @@ func _on_menu_id(id: int):
 			asset.add_material_slot(material_slot)
 			viewport.clear_parts()
 			viewport.set_asset(asset)
-			status_label.text = "New asset"
+			_log("New asset")
 		101, 600:
 			_open_export_window()
 		103:
@@ -1413,7 +1408,7 @@ func _open_save_project_dialog():
 	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
 	dlg.file_selected.connect(func(path):
 		var err := ResourceSaver.save(asset, path)
-		status_label.text = "Save project: " + str(err) + " -> " + path
+		_log("Save project: " + str(err) + " -> " + path)
 		dlg.queue_free()
 	)
 	add_child(dlg)
@@ -1436,9 +1431,9 @@ func _open_load_project_dialog():
 			viewport.set_asset(asset)
 			_refresh_asset_list()
 			_refresh_hierarchy()
-			status_label.text = "Loaded project: " + path
+			_log("Loaded project: " + path)
 		else:
-			status_label.text = "Not a Meshy project"
+			_log("Not a Meshy project", "error")
 		dlg.queue_free()
 	)
 	add_child(dlg)
@@ -1827,7 +1822,7 @@ func _open_dock_layout_window():
 	save_row.add_child(save_btn)
 
 	# Per-dock placement
-	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, asset_parts_dock_panel, viewport_dock_panel]:
+	for panel in [left_dock_panel, right_dock_panel, hierarchy_dock_panel, console_dock_panel, viewport_dock_panel]:
 		var row := HBoxContainer.new()
 		vbox.add_child(row)
 		var cb := CheckBox.new()
@@ -1882,17 +1877,42 @@ func _build_hierarchy_dock(vbox: VBoxContainer):
 	hierarchy_tree.reparent_requested.connect(_on_reparent_requested)
 	vbox.add_child(hierarchy_tree)
 
-func _build_asset_parts_dock(vbox: VBoxContainer):
+func _build_console_dock(vbox: VBoxContainer):
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_add_section(vbox, "Asset Parts")
-	asset_parts_list = ItemList.new()
-	asset_parts_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	asset_parts_list.custom_minimum_size = Vector2(0, 30)
-	vbox.add_child(asset_parts_list)
-	var refresh := Button.new()
-	refresh.text = "Refresh List"
-	refresh.pressed.connect(_refresh_asset_list)
-	vbox.add_child(refresh)
+	_add_section(vbox, "Console")
+	console_label = RichTextLabel.new()
+	console_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	console_label.custom_minimum_size = Vector2(0, 30)
+	console_label.scroll_active = true
+	console_label.bbcode_enabled = true
+	console_label.fit_content = true
+	vbox.add_child(console_label)
+	var clear_btn := Button.new()
+	clear_btn.text = "Clear Console"
+	clear_btn.pressed.connect(_clear_console)
+	vbox.add_child(clear_btn)
+
+func _clear_console():
+	log_entries.clear()
+	if console_label:
+		console_label.clear()
+	_log("Console cleared")
+
+func _log(message: String, level: String = "info"):
+	var color := "#cfcfcf"
+	match level:
+		"success": color = "#7fd47f"
+		"warning": color = "#e0b84c"
+		"error": color = "#e06060"
+	var ts := Time.get_time_string_from_system()
+	var line := "[color=%s][%s] %s[/color]" % [color, ts, message]
+	log_entries.append(line)
+	if log_entries.size() > 300:
+		log_entries.pop_front()
+	if console_label:
+		console_label.text = "\n".join(log_entries)
+		console_label.scroll_to_line(console_label.get_line_count() - 1)
+	status_label.text = message
 
 func _on_reparent_requested(child_index: int, new_parent_index: int):
 	if child_index < 0 or child_index >= asset.parts.size():
@@ -1901,7 +1921,7 @@ func _on_reparent_requested(child_index: int, new_parent_index: int):
 	var cur := new_parent_index
 	while cur >= 0 and cur < asset.parts.size():
 		if cur == child_index:
-			status_label.text = "Cannot parent a part to its own child"
+			_log("Cannot parent a part to its own child", "warning")
 			return
 		cur = asset.parts[cur].parent_index
 	var before_rep := _snapshot_asset()
@@ -1909,7 +1929,7 @@ func _on_reparent_requested(child_index: int, new_parent_index: int):
 	viewport.set_asset(asset)
 	_refresh_hierarchy()
 	_push_command(before_rep, _snapshot_asset(), "Reparent")
-	status_label.text = "Reparented part " + str(child_index) + " to " + str(new_parent_index)
+	_log("Reparented part " + str(child_index) + " to " + str(new_parent_index))
 
 func _init_hotkeys():
 	hotkeys = {
@@ -1968,7 +1988,7 @@ func _input(event: InputEvent):
 		if btn:
 			btn.text = _key_name(k.keycode)
 		hotkey_wait_action = ""
-		status_label.text = "Hotkey updated"
+		_log("Hotkey updated")
 		get_viewport().set_input_as_handled()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
@@ -2014,7 +2034,7 @@ func _input(event: InputEvent):
 	if ctrl and k.keycode == hotkeys["select_all"]:
 		viewport.select_all()
 		_update_properties_from_selection()
-		status_label.text = "Selected all parts"
+		_log("Selected all parts")
 		get_viewport().set_input_as_handled()
 		return
 
@@ -2085,7 +2105,7 @@ func _delete_selected():
 	_refresh_asset_list()
 	_refresh_hierarchy()
 	_push_command(before_del, _snapshot_asset(), "Delete")
-	status_label.text = "Deleted parts"
+	_log("Deleted parts")
 
 func _frame_selection():
 	var ids = viewport.selected_indices
