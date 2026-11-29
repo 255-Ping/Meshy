@@ -44,6 +44,16 @@ var set_grid_toggle: CheckBox
 var set_wire_toggle: CheckBox
 var set_flat_toggle: CheckBox
 var syncing_viewport_ui: bool = false
+var recent_files: Array = []
+var last_save_path: String = ""
+var asset_dirty: bool = false
+var console_history: Array = []
+var console_history_index: int = -1
+var window_states: Dictionary = {}
+var autosave_timer: Timer
+var start_menu: Control = null
+var show_start_menu: bool = true
+var dirty_label: Label
 
 var status_label: Label
 var version_label: Label
@@ -116,6 +126,7 @@ func _ready():
 
 	_init_hotkeys()
 	_load_presets_from_disk()
+	_load_app_settings()
 	export_name = LineEdit.new()
 	export_name.text = "viking_prop"
 	scale_spin = SpinBox.new()
@@ -125,9 +136,15 @@ func _ready():
 	collision_check = CheckBox.new()
 	_apply_theme()
 	_build_layout()
+	autosave_timer = Timer.new()
+	autosave_timer.wait_time = 60.0
+	autosave_timer.timeout.connect(_autosave)
+	add_child(autosave_timer)
+	autosave_timer.start()
 	_sync_viewport_ui()
 	_generate_part()
 	_update_viewport_material()
+	_show_start_menu()
 	if not dock_presets.has("Default"):
 		_save_dock_preset("Default")
 	_update_viewport_material()
@@ -292,6 +309,128 @@ func _apply_theme():
 	add_child(bg_rect)
 	move_child(bg_rect, 0)
 
+func _autosave():
+	if not asset_dirty:
+		return
+	var path := OS.get_user_data_dir().path_join("autosave.tres")
+	var err := ResourceSaver.save(asset, path)
+	if err == OK:
+		asset_dirty = false
+		_log("Autosaved to " + path, "success")
+	else:
+		_log("Autosave failed: " + str(err), "error")
+
+func _settings_path() -> String:
+	return OS.get_user_data_dir().path_join("settings.json")
+
+func _load_app_settings():
+	var f := FileAccess.open(_settings_path(), FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (data is Dictionary):
+		return
+	recent_files = data.get("recent_files", [])
+	last_save_path = str(data.get("last_save_path", ""))
+	console_history = data.get("console_history", [])
+	window_states = data.get("window_states", {})
+	show_start_menu = bool(data.get("show_start_menu", true))
+
+func _save_app_settings():
+	var f := FileAccess.open(_settings_path(), FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({
+		"recent_files": recent_files,
+		"last_save_path": last_save_path,
+		"console_history": console_history,
+		"window_states": window_states,
+		"show_start_menu": show_start_menu,
+	}))
+	f.close()
+
+func _add_recent_file(path: String):
+	if path == "":
+		return
+	if recent_files.has(path):
+		recent_files.erase(path)
+	recent_files.insert(0, path)
+	if recent_files.size() > 10:
+		recent_files.resize(10)
+	last_save_path = path
+	_save_app_settings()
+
+func _mark_dirty():
+	asset_dirty = true
+	_update_title()
+
+func _update_title():
+	if dirty_label:
+		dirty_label.text = " • Unsaved" if asset_dirty else ""
+
+func _show_start_menu():
+	if not show_start_menu:
+		return
+	start_menu = StartMenu.new()
+	start_menu.set_recent(recent_files)
+	start_menu.new_project.connect(_on_start_new)
+	start_menu.open_project.connect(_on_start_open)
+	start_menu.open_recent.connect(_on_start_recent)
+	start_menu.continue_autosave.connect(_on_start_autosave)
+	start_menu.open_settings.connect(func():
+		if start_menu:
+			start_menu.visible = false
+		_open_settings_window()
+		if start_menu:
+			start_menu.visible = true
+	)
+	start_menu.quit_app.connect(func(): get_tree().quit())
+	add_child(start_menu)
+
+func _close_start_menu():
+	if start_menu:
+		start_menu.queue_free()
+		start_menu = null
+
+func _load_project(path: String):
+	var res = load(path)
+	if not (res is MeshyAssetData):
+		_log("Not a Meshy project: " + path, "error")
+		return
+	asset = res
+	if asset.material_slots.is_empty():
+		asset.add_material_slot(material_slot)
+	else:
+		material_slot = asset.material_slots[0]
+	viewport.deselect()
+	viewport.set_asset(asset)
+	_refresh_hierarchy()
+	_update_viewport_material()
+	asset_dirty = false
+	_update_title()
+	_add_recent_file(path)
+	_log("Loaded project: " + path, "success")
+
+func _on_start_new():
+	_close_start_menu()
+	_clear_parts()
+	asset_dirty = false
+	_update_title()
+	_log("New project", "success")
+
+func _on_start_open():
+	_close_start_menu()
+	_open_load_project_dialog()
+
+func _on_start_recent(path: String):
+	_close_start_menu()
+	_load_project(path)
+
+func _on_start_autosave():
+	_close_start_menu()
+	_load_project(OS.get_user_data_dir().path_join("autosave.tres"))
+
 func _build_layout():
 	var root_vbox := VBoxContainer.new()
 	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -377,6 +516,9 @@ func _build_layout():
 	_log("Ready")
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_bar.add_child(status_label)
+	dirty_label = Label.new()
+	dirty_label.text = ""
+	status_bar.add_child(dirty_label)
 	version_label = Label.new()
 	version_label.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0"))
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -521,6 +663,26 @@ func _apply_dock_preset(preset_name: String):
 		else:
 			if panel.get_parent():
 				panel.get_parent().remove_child(panel)
+	var tabs = preset.get("__tabs__", {})
+	for reg_name in region_map:
+		var reg: TabContainer = region_map[reg_name]
+		if tabs.has(reg_name):
+			var order: Array = tabs[reg_name]
+			var children := reg.get_children()
+			for c in children:
+				reg.remove_child(c)
+			for title in order:
+				for c in children:
+					if c.get_meta("dock_title", "") == title:
+						reg.add_child(c)
+						break
+	var splits = preset.get("__splits__", {})
+	if main_split and splits.has("main"):
+		main_split.split_offset = int(splits["main"])
+	if right_split and splits.has("right"):
+		right_split.split_offset = int(splits["right"])
+	if mid_split and splits.has("mid"):
+		mid_split.split_offset = int(splits["mid"])
 	_update_all_region_tabs()
 	_log("Loaded preset: " + preset_name)
 
@@ -538,6 +700,19 @@ func _save_dock_preset(preset_name: String):
 				rname = region_names[reg]
 				break
 		preset[t] = {"region": rname, "visible": panel.get_parent() != null}
+	var named := {"Left": left_region, "Right": right_region, "Bottom": bottom_region, "Center": center_region}
+	var tab_data := {}
+	for k in named:
+		var arr: Array = []
+		for c in named[k].get_children():
+			arr.append(c.get_meta("dock_title", ""))
+		tab_data[k] = arr
+	preset["__tabs__"] = tab_data
+	preset["__splits__"] = {
+		"main": main_split.split_offset if main_split else 0,
+		"right": right_split.split_offset if right_split else 0,
+		"mid": mid_split.split_offset if mid_split else 0,
+	}
 	dock_presets[preset_name] = preset
 	_save_presets_to_disk()
 	_log("Saved preset: " + preset_name)
@@ -1430,8 +1605,14 @@ func _open_save_project_dialog():
 	dlg.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
 	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
+	if last_save_path != "":
+		dlg.current_path = last_save_path.get_base_dir()
 	dlg.file_selected.connect(func(path):
 		var err := ResourceSaver.save(asset, path)
+		if err == OK:
+			asset_dirty = false
+			_update_title()
+			_add_recent_file(path)
 		_log("Save project: " + str(err) + " -> " + path)
 		dlg.queue_free()
 	)
@@ -1445,6 +1626,8 @@ func _open_load_project_dialog():
 	dlg.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
 	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
+	if last_save_path != "":
+		dlg.current_path = last_save_path.get_base_dir()
 	dlg.file_selected.connect(func(path):
 		var res = load(path)
 		if res is MeshyAssetData:
@@ -1457,6 +1640,9 @@ func _open_load_project_dialog():
 			viewport.set_asset(asset)
 			_refresh_asset_list()
 			_refresh_hierarchy()
+			asset_dirty = false
+			_update_title()
+			_add_recent_file(path)
 			_log("Loaded project: " + path)
 		else:
 			_log("Not a Meshy project", "error")
@@ -1464,6 +1650,48 @@ func _open_load_project_dialog():
 	)
 	add_child(dlg)
 	dlg.popup_centered_ratio(0.6)
+
+func _track_window(win: Window, key: String):
+	var st = window_states.get(key)
+	if st is Dictionary:
+		win.size = Vector2i(int(st.get("w", win.size.x)), int(st.get("h", win.size.y)))
+		win.position = Vector2i(int(st.get("x", win.position.x)), int(st.get("y", win.position.y)))
+	win.close_requested.connect(func():
+		window_states[key] = {
+			"w": win.size.x, "h": win.size.y,
+			"x": win.position.x, "y": win.position.y,
+		}
+		_save_app_settings()
+	)
+
+func _float_dock(panel: PanelContainer):
+	var region = panel.get_parent()
+	if region == null:
+		return
+	var home = panel.get_meta("last_region", center_region)
+	var title := str(panel.get_meta("dock_title", "Dock"))
+	region.remove_child(panel)
+	var win := Window.new()
+	win.title = title
+	win.theme = self.theme
+	win.borderless = true
+	win.unresizable = false
+	win.size = Vector2i(520, 420)
+	win.min_size = Vector2i(300, 240)
+	add_child(win)
+	win.add_child(panel)
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.close_requested.connect(func():
+		win.remove_child(panel)
+		_place_dock(panel, home)
+		win.queue_free()
+	)
+	_add_resize_edges(win)
+	var st = window_states.get("dock_" + title, null)
+	if st is Dictionary:
+		win.size = Vector2i(st.get("w", win.size.x), st.get("h", win.size.y))
+		win.position = Vector2i(st.get("x", win.position.x), st.get("y", win.position.y))
+	win.popup_centered(win.size)
 
 func _add_resize_edges(win: Window):
 	var specs := [
@@ -1599,6 +1827,7 @@ func _open_color_window(target: String = "albedo"):
 	)
 	color_content.add_child(apply_btn)
 	_add_resize_edges(win)
+	_track_window(win, "color")
 	win.popup_centered(Vector2i(640, 720))
 
 func _open_export_window():
@@ -1682,6 +1911,7 @@ func _open_export_window():
 	vbox.add_child(btn_tres)
 	win.close_requested.connect(win.queue_free)
 	_add_resize_edges(win)
+	_track_window(win, "export")
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 func _open_settings_window():
@@ -1851,6 +2081,7 @@ func _open_settings_window():
 	about.add_child(about_rich)
 
 	_sync_viewport_ui()
+	_track_window(win, "settings")
 	win.popup_centered(Vector2i(520, 560))
 
 func _open_dock_layout_window():
@@ -1970,6 +2201,7 @@ func _open_dock_layout_window():
 
 	win.close_requested.connect(win.queue_free)
 	_add_resize_edges(win)
+	_track_window(win, "dock_layout")
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
 
@@ -2037,15 +2269,51 @@ func _build_console_dock(vbox: VBoxContainer):
 	console_input.placeholder_text = "Type a command (help)"
 	vbox.add_child(console_input)
 	console_input.text_submitted.connect(_on_console_command)
+	console_input.gui_input.connect(_on_console_input)
 	var clear_btn := Button.new()
 	clear_btn.text = "Clear Console"
 	clear_btn.pressed.connect(_clear_console)
 	vbox.add_child(clear_btn)
 
+const CONSOLE_COMMANDS := ["help", "clear", "stat", "select", "deselect", "delete", "generate", "rename", "move", "rot", "scale", "wireframe", "grid", "flat", "snap", "light", "export", "save", "load"]
+
+func _console_add_history(text: String):
+	console_history.append(text)
+	if console_history.size() > 50:
+		console_history.pop_front()
+	console_history_index = console_history.size()
+	_save_app_settings()
+
+func _on_console_input(event: InputEvent):
+	if not (event is InputEventKey) or not event.pressed:
+		return
+	var k: InputEventKey = event
+	if k.keycode == KEY_UP:
+		if console_history.is_empty():
+			return
+		console_history_index = max(0, console_history_index - 1)
+		console_input.text = console_history[console_history_index]
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_DOWN:
+		if console_history.is_empty():
+			return
+		console_history_index = min(console_history.size(), console_history_index + 1)
+		console_input.text = "" if console_history_index >= console_history.size() else console_history[console_history_index]
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_TAB:
+		var typed := console_input.text.strip_edges().to_lower()
+		for cmd in CONSOLE_COMMANDS:
+			if cmd.begins_with(typed) and typed != "":
+				console_input.text = cmd + " "
+				console_input.caret_column = console_input.text.length()
+				break
+		get_viewport().set_input_as_handled()
+
 func _on_console_command(text: String):
 	var raw := text.strip_edges()
 	if raw == "":
 		return
+	_console_add_history(raw)
 	console_input.clear()
 	_log("> " + raw)
 	var parts := raw.split(" ", false)
