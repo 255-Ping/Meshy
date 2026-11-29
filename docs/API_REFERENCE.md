@@ -67,11 +67,16 @@
 - `set_asset(asset)`, `clear_parts()`, `set_preview_mesh(mesh, mat)`, `clear_preview()`
 - `select_part(index)`, `deselect()`, `get_selected_transform()`, `get_preview_transform()`
 - `set_wireframe`, `set_flat_shaded`, `set_grid`, `set_lighting_preset`, `apply_material`
-- Properties: `snap_enabled`, `snap_size`, `selected_index`, `selected_preview`
-- Signals: `part_selected(index)`, `part_moved(index, transform)`
+- Properties: `snap_enabled`, `snap_size`, `rotate_snap_enabled`, `rotate_snap_step`, `scale_snap_enabled`, `scale_snap_step`, `grid_size`, `grid_follow`, `selected_index`, `selected_indices`, `selected_preview`
+- Methods: `select_part(index, additive)`, `select_all()`, `move_selected_by(delta)`, `set_grid_size(size)`, `set_custom_lighting(...)`
+- Signals: `part_selected(index)`, `part_moved(index, transform)`, `interaction_started`, `interaction_ended`
 
 ### `DockRegion` (`app/dock_region.gd`)
 - Extends `TabContainer`; drag-and-drop dock reparenting.
+
+### `StartMenu` (`app/start_menu.gd`)
+- Launch screen with recent files, New/Open, autosave continue, Settings, Quit.
+- Signals: `new_project`, `open_project`, `open_recent(path)`, `continue_autosave`, `open_settings`, `quit_app`
 
 ### `HierarchyTree` (`app/hierarchy_tree.gd`)
 - Extends `Tree`; drag-and-drop reparenting.

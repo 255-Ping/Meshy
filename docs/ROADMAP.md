@@ -1,6 +1,6 @@
 # Roadmap / Known Gaps
 
-Current release: **v0.4.0**. This file tracks what is still open.
+Last tagged release: **v0.4.0** (with additional commits after the tag). This file tracks what is still open.
 
 ## Editor Integration
 - `addons/meshy_editor/` is a thin stub; not validated inside the Godot editor.
@@ -25,7 +25,7 @@ Current release: **v0.4.0**. This file tracks what is still open.
 - Tests are core-only smoke tests; no UI automation.
 
 ## Docs
-- No GIF/video walkthrough or dedicated troubleshooting page yet.
+- No GIF/video walkthrough yet (troubleshooting is in the User Guide).
 - API reference should be revisited after major new subsystems.
 
 See [User Guide](USER_GUIDE.md) / [API Reference](API_REFERENCE.md).

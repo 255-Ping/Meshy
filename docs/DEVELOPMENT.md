@@ -59,14 +59,14 @@ godot --headless --path /path/to/Meshy --script res://tests/test_core.gd
 ## Gizmo
 
 - Gizmo handles are `MeshInstance3D` children of `gizmo_root` in `app/viewport_3d.gd`.
-- Each handle stores `axis` (0/1/2) and `mode` ("translate"/"scale") metadata.
+- Each handle stores `axis` (0/1/2) and `mode` ("translate"/"scale"/"rotate") metadata.
 - `_pick_gizmo()` returns a Dictionary or null.
 - Drag logic lives in `_drag_axis()` / `_drag_scale()`.
 
 ## Picking
 
 - `_pick_part()` raycasts against each part's AABB in local space.
-- Empty/point parts use a small box mesh for pickability.
+- Empty/point parts are `Node3D` with an invisible `Picker` mesh child.
 
 ## Conventions
 

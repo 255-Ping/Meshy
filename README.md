@@ -21,7 +21,7 @@ It is designed with a **decoupled core** so that all domain logic (asset data mo
 - **Project save/load** (`.tres`/`.res`), start menu with recent files, autosave, and dirty indicator.
 - **Grid snapping** (toggle + size; Shift = 1 unit, Shift+Ctrl = 5 units).
 - **Hierarchy** with parent/child parts and empty-point pivots.
-- **Selection outline** (bold yellow) and transform gizmo (translate + scale).
+- **Selection outline** (yellow) and transform gizmo (translate, scale, rotate).
 
 ---
 
@@ -63,7 +63,7 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 5. **Edit properties** in the *Properties* dock (transform, material color, roughness, textures, shape).
 6. **Generate Texture** in the Properties dock to create stylized maps; use **Import Albedo/Normal** for custom images.
 7. **Export** via *File → Export Window* (GLB, OBJ, TRES) with scale/embed/collision options.
-8. **Save/Load Project** via *File → Save/Load Project* (Godot `.tres` resource).
+8. **Save** with Ctrl+S / File → Save, or **Save As...** / **Load Project** via the File menu.
 
 ### Viewport controls
 
@@ -72,9 +72,11 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 | Orbit | Left-drag on empty space |
 | Pan | Middle-drag |
 | Zoom | Mouse wheel |
-| Select part | Left-click on part |
+| Select part | Left-click on part (empty click keeps selection) |
+| Add to selection | Shift-click part or tree item |
 | Move part | Left-drag on part / gizmo arrow |
-| Snap (if enabled) | Automatic during drag |
+| Scale / Rotate | Yellow cubes / colored rings on gizmo |
+| Snap | Shift = 1 unit, Shift+Ctrl = 5 units; Settings has rotation/scale snap |
 
 ### Dock layout
 
@@ -98,9 +100,8 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 
 - Bevel is implemented as **corner truncation** (truncated box), not a full edge chamfer.
 - UV mapping is **basic planar**; complex assets may need manual UVs.
-- Empty point parts are invisible pickable markers (not fully invisible meshes).
-- Undo/redo covers part moves only.
-
+- Empty point parts are `Node3D` pivots with an invisible picker child.
+- Undo/redo covers model edits (not hotkey/dock/window settings).
 - Single material override per part; multi-material sub-mesh slots are partial.
 - The in-editor `EditorPlugin` adapter is a thin stub and not yet validated in-editor.
 
@@ -114,6 +115,7 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 - [API Reference](docs/API_REFERENCE.md) — core classes and methods.
 - [Roadmap](docs/ROADMAP.md) — known gaps and next steps.
 - [Screenshots](docs/screenshots/) — historical UI snapshots.
+- GitHub wiki: https://github.com/255-Ping/Meshy/wiki
 
 ---
 

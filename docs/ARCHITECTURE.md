@@ -30,12 +30,15 @@ Meshy/
     viewport_3d.gd           # MeshyViewport (3D view, picking, gizmo)
     dock_region.gd           # DockRegion (tabbed dock container)
     hierarchy_tree.gd        # HierarchyTree (drag-and-drop reparenting)
+    start_menu.gd            # StartMenu (launch screen)
   addons/
     meshy_editor/            # Thin EditorPlugin adapter (future)
       plugin.cfg
       plugin.gd
       dock.gd
   docs/                      # Documentation (this folder)
+  assets/fonts/              # Bundled Chakra Petch font
+  .github/workflows/         # Release automation
   tests/                     # Headless smoke tests
 ```
 
@@ -77,6 +80,10 @@ User input (app/main.gd)
 - `MeshyPartData.parent_index` (default -1) defines the parent part.
 - Transforms are stored as **world-space** `Transform3D` for every part.
 - The viewport and exporters rebuild the node tree from `parent_index` and apply `global_transform`, letting Godot compute locals.
+## Related
+
+The GitHub wiki mirrors these docs: https://github.com/255-Ping/Meshy/wiki
+
 ## See Also
 
 - [User Guide](USER_GUIDE.md)

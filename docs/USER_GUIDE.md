@@ -36,6 +36,8 @@ The bottom **Console** dock logs status messages, warnings, and errors (with col
 | Arrow keys | Move selected part(s) relative to camera view |
 | Ctrl + Arrow keys | Orbit camera (change view direction) |
 | Ctrl + A | Select all parts |
+| Ctrl + S | Save (Save As if never saved) |
+| Ctrl + Shift + S | Save As |
 | Ctrl + Z / Ctrl + Y | Undo / redo |
 | Delete / Backspace | Delete selected parts |
 | Escape / Ctrl + D | Deselect |
@@ -48,7 +50,7 @@ When multiple parts are selected, the Properties dock only shows fields whose va
 
 Hotkeys can be rebound in **Windows → Settings Window → Hotkeys** tab.
 
-
+## Generating Parts
 
 1. Open the **Tools** dock (left).
 2. Choose a part type (Plank, Beam, Stone Block, Log, Post, Crate, Shield, Torch, Empty Point).
@@ -89,7 +91,8 @@ FBX is not natively writable; use the GLB export plus the external CLI hook in `
 
 ## Project Save/Load
 
-- File → Save Project / Load Project stores the whole asset (parts, transforms, materials) as a Godot resource.
+- File → Save / Save As / Load Project stores the whole asset (parts, transforms, materials) as a Godot resource.
+- Export folder is chosen in the Export window and remembered.
 
 ## Docks & Windows
 
@@ -97,7 +100,7 @@ Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the cente
 
 - Docks are resizable (drag split edges) and tabbable (drag tabs within a region).
 - **Docks → Dock Layout Editor**: show/hide docks, move a dock to any region, save a preset.
-- Windows: Export, Settings, Dock Layout. Close with the window's X button.
+- Windows: Export, Settings, Dock Layout. Close with the window's X button. Docks can be floated with the `□` button in their title bar.
 
 ## Viewport
 
