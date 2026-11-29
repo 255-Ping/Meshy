@@ -1404,6 +1404,8 @@ func _on_menu_id(id: int):
 
 func _open_save_project_dialog():
 	var dlg := FileDialog.new()
+	dlg.theme = self.theme
+	dlg.force_native = true
 	dlg.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
 	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
@@ -1417,6 +1419,8 @@ func _open_save_project_dialog():
 
 func _open_load_project_dialog():
 	var dlg := FileDialog.new()
+	dlg.theme = self.theme
+	dlg.force_native = true
 	dlg.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dlg.access = FileDialog.ACCESS_FILESYSTEM
 	dlg.filters = PackedStringArray(["*.tres ; Godot Resource", "*.res ; Godot Binary Resource"])
