@@ -27,6 +27,17 @@ var flat_shaded := false
 var grid_enabled := true
 var snap_enabled := false
 var snap_size := 0.25
+var rotate_snap_enabled := false
+var rotate_snap_step := 15.0
+var scale_snap_enabled := false
+var scale_snap_step := 0.25
+var grid_size := 10
+var grid_follow := false
+var dir_color := Color(1.0, 0.95, 0.85)
+var amb_color := Color(0.5, 0.55, 0.6)
+var bg_color := Color(0.35, 0.45, 0.6)
+var dir_energy := 1.2
+var amb_energy := 0.5
 
 var current_mesh: ArrayMesh
 var current_material: Material
@@ -135,7 +146,6 @@ void fragment() {
 func _build_grid():
 	var im := ImmediateMesh.new()
 	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	var grid_size := 10
 	var step := 1.0
 	for i in range(-grid_size, grid_size + 1):
 		var t := float(i) * step
@@ -279,7 +289,7 @@ func _on_gui_input(event):
 					return
 				var idx := _pick_part(event.position)
 				if idx >= 0:
-					select_part(idx)
+					select_part(idx, event.shift_pressed)
 					emit_signal("interaction_started")
 					dragging_part = true
 					drag_axis = -1
@@ -428,6 +438,10 @@ func _drag_rotate(mouse_pos: Vector2):
 			axis = Vector3.FORWARD
 			px = delta_px.y
 	var angle := deg_to_rad(px * 0.5)
+	if rotate_snap_enabled and rotate_snap_step > 0:
+		var deg := rad_to_deg(angle)
+		deg = round(deg / rotate_snap_step) * rotate_snap_step
+		angle = deg_to_rad(deg)
 	var sc := Vector3(drag_start_basis.x.length(), drag_start_basis.y.length(), drag_start_basis.z.length())
 	var rb: Basis = drag_start_basis
 	rb.x = rb.x.normalized()
@@ -462,7 +476,9 @@ func _drag_scale(mouse_pos: Vector2):
 		return
 	var t := (axis_vec.dot(w) - w.dot(dir) * a_dot_d) / denom
 	var sc: Vector3 = drag_start_scale
-	var delta: float = t  # world units along axis
+	var delta: float = t
+	if scale_snap_enabled and scale_snap_step > 0:
+		delta = round(delta / scale_snap_step) * scale_snap_step
 	match drag_axis:
 		0: sc.x = max(0.01, drag_start_scale.x + delta)
 		1: sc.y = max(0.01, drag_start_scale.y + delta)
@@ -517,17 +533,27 @@ func _pick_part(screen_pos: Vector2) -> int:
 	var best_idx := -1
 	var best_dist := INF
 	for i in range(part_nodes.size()):
-		var node: MeshInstance3D = part_nodes[i]
+		var node: Node3D = part_nodes[i]
 		if node == null:
 			continue
-		var aabb := node.get_aabb()
-		var inv := node.global_transform.affine_inverse()
+		var target: Node3D = node
+		if node is MeshInstance3D:
+			pass
+		else:
+			var picker := node.get_node_or_null("Picker")
+			if picker is MeshInstance3D:
+				target = picker
+		if not (target is MeshInstance3D):
+			continue
+		var mi: MeshInstance3D = target
+		var aabb := mi.get_aabb()
+		var inv := mi.global_transform.affine_inverse()
 		var local_origin := inv * origin
 		var local_dir := (inv.basis * dir).normalized()
 		var inter: Variant = aabb.intersects_ray(local_origin, local_dir)
 		if inter is Vector3:
 			var hit_point: Vector3 = inter
-			var world_pt: Vector3 = node.global_transform * hit_point
+			var world_pt: Vector3 = mi.global_transform * hit_point
 			var dist := origin.distance_to(world_pt)
 			if dist < best_dist:
 				best_dist = dist
@@ -559,18 +585,23 @@ func set_asset(asset):
 		if pd == null or not pd.visible:
 			nodes.append(null)
 			continue
-		var mi := MeshInstance3D.new()
-		# empty point marker
+		var node: Node3D
 		if pd.mesh == null:
+			node = Node3D.new()
+			node.set_meta("is_empty", true)
+			var picker := MeshInstance3D.new()
+			picker.name = "Picker"
 			var box := BoxMesh.new()
 			box.size = Vector3(0.15, 0.15, 0.15)
-			mi.mesh = box
+			picker.mesh = box
 			var mat := StandardMaterial3D.new()
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.albedo_color = Color(0.9, 0.9, 0.2, 0.0)
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mi.material_override = mat
+			picker.material_override = mat
+			node.add_child(picker)
 		else:
+			var mi := MeshInstance3D.new()
 			mi.mesh = pd.mesh
 			if asset.material_slots.size() > 0:
 				var slot = asset.get_material_slot(pd.material_slot)
@@ -578,10 +609,11 @@ func set_asset(asset):
 					slot = asset.material_slots[0]
 				if slot:
 					mi.material_override = slot.build_material()
-		mi.transform = pd.transform
-		mi.set_meta("part_index", i)
-		scene_root.add_child(mi)
-		nodes.append(mi)
+			node = mi
+		node.transform = pd.transform
+		node.set_meta("part_index", i)
+		scene_root.add_child(node)
+		nodes.append(node)
 	part_nodes = nodes
 	# Parenting based on parent_index
 	for i in range(asset.parts.size()):
@@ -629,29 +661,40 @@ func clear_preview():
 		preview_node.queue_free()
 	preview_node = null
 
-func select_part(index: int):
-	selected_indices.clear()
-	_clear_all_highlights()
-	# clear all highlights
-	for n in part_nodes:
-		if is_instance_valid(n):
-			n.material_overlay = null
-			_remove_outline(n)
-	if preview_node and is_instance_valid(preview_node):
-		preview_node.material_overlay = null
-		_remove_outline(preview_node)
-	selected_preview = false
-	selected_indices.clear()
+func _highlight_node(node: Node3D, on: bool):
+	if not is_instance_valid(node):
+		return
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node
+		mi.material_overlay = highlight_material if on else null
+		if on:
+			_add_outline(mi)
+		else:
+			_remove_outline(mi)
+	else:
+		var picker := node.get_node_or_null("Picker")
+		if picker is MeshInstance3D:
+			var pm: MeshInstance3D = picker
+			pm.material_override = highlight_material if on else null
+
+func select_part(index: int, additive: bool = false):
+	if not additive:
+		selected_indices.clear()
+		_clear_all_highlights()
+		for n in part_nodes:
+			_highlight_node(n, false)
+		if preview_node and is_instance_valid(preview_node):
+			preview_node.material_overlay = null
+			_remove_outline(preview_node)
+		selected_preview = false
 	if index >= 0 and index < part_nodes.size():
+		if not selected_indices.has(index):
+			selected_indices.append(index)
 		selected_index = index
-		selected_indices.append(index)
-		var node = part_nodes[index]
-		if is_instance_valid(node):
-			node.material_overlay = highlight_material
-			_add_outline(node)
-			gizmo_root.visible = true
-			gizmo_root.position = node.position
-			_scale_gizmo_to_node(node)
+		_highlight_node(part_nodes[index], true)
+		gizmo_root.visible = true
+		gizmo_root.position = part_nodes[index].position
+		_scale_gizmo_to_node(part_nodes[index])
 		emit_signal("part_selected", index)
 	else:
 		selected_index = -1
@@ -660,9 +703,7 @@ func select_part(index: int):
 func deselect():
 	_clear_all_highlights()
 	for n in part_nodes:
-		if is_instance_valid(n):
-			n.material_overlay = null
-			_remove_outline(n)
+		_highlight_node(n, false)
 	if preview_node and is_instance_valid(preview_node):
 		preview_node.material_overlay = null
 		_remove_outline(preview_node)
@@ -679,7 +720,7 @@ func select_all():
 		var n = part_nodes[i]
 		if is_instance_valid(n):
 			selected_indices.append(i)
-			n.material_overlay = highlight_material
+			_highlight_node(n, true)
 	if selected_indices.size() > 0:
 		selected_index = selected_indices[0]
 		gizmo_root.visible = true
@@ -742,7 +783,7 @@ func set_wireframe(enabled: bool):
 	wireframe_enabled = enabled
 	# store/restore materials
 	for n in part_nodes:
-		if not is_instance_valid(n):
+		if not is_instance_valid(n) or not (n is MeshInstance3D):
 			continue
 		if enabled:
 			if not n.has_meta("orig_material"):
@@ -767,7 +808,7 @@ func set_flat_shaded(enabled: bool):
 	flat_shaded = enabled
 	for i in range(part_nodes.size()):
 		var n = part_nodes[i]
-		if not is_instance_valid(n) or n.mesh == null:
+		if not is_instance_valid(n) or not (n is MeshInstance3D) or (n as MeshInstance3D).mesh == null:
 			continue
 		if enabled:
 			if not n.has_meta("orig_mesh"):
@@ -888,15 +929,43 @@ func _clear_highlights_recursive(node: Node):
 	for c in to_free:
 		c.free()
 
-func _scale_gizmo_to_node(node: MeshInstance3D):
+func _scale_gizmo_to_node(node: Node3D):
 	if node == null or not is_instance_valid(node):
 		return
-	var aabb := node.get_aabb()
+	var aabb := AABB()
+	if node is MeshInstance3D:
+		aabb = (node as MeshInstance3D).get_aabb()
+	else:
+		var picker := node.get_node_or_null("Picker")
+		if picker is MeshInstance3D:
+			aabb = (picker as MeshInstance3D).get_aabb()
 	var max_dim: float = max(aabb.size.x, max(aabb.size.y, aabb.size.z))
 	var giz_scale: float = clamp(max_dim * 1.2 + 0.8, 1.0, 6.0)
 	gizmo_root.scale = Vector3.ONE * giz_scale
 
+func set_grid_size(new_size: int):
+	grid_size = clampi(new_size, 2, 200)
+	_build_grid()
+
+func set_custom_lighting(p_dir: Color, p_amb: Color, p_bg: Color, p_dir_energy: float, p_amb_energy: float):
+	dir_color = p_dir
+	amb_color = p_amb
+	bg_color = p_bg
+	dir_energy = p_dir_energy
+	amb_energy = p_amb_energy
+	if light:
+		light.light_color = dir_color
+		light.light_energy = dir_energy
+	if env and env.environment:
+		env.environment.ambient_light_color = amb_color
+		env.environment.ambient_light_energy = amb_energy
+		env.environment.background_color = bg_color
+
 func _process(_delta):
+	if grid_follow and grid_instance:
+		var gx: float = round(pan_offset.x) * 1.0
+		var gz: float = round(pan_offset.z) * 1.0
+		grid_instance.position = Vector3(gx, 0, gz)
 	if gizmo_root.visible:
 		if selected_index >= 0 and selected_index < part_nodes.size():
 			var node = part_nodes[selected_index]

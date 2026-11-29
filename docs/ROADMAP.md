@@ -17,11 +17,7 @@ Current release: **v0.4.0**. This file tracks what is still open.
 - No LOD/performance tooling.
 
 ## Selection & Viewport
-- No shift-click additive selection.
-- Snap applies to translation only.
-- Fixed-size grid; no grid size control or infinite grid.
-- Empty points are pickable invisible boxes rather than true `Node3D` pivots.
-- Fixed lighting presets; no custom presets/HDRI.
+- Custom lighting presets can be tweaked in Settings, but there is no HDRI sky support or named preset save/load yet.
 
 ## Workflow & Persistence
 - No autosave, dirty indicator, recent files, or remembered Save As path.

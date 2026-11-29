@@ -4,6 +4,8 @@
 
 Tools and Properties panels use foldable sections (click the header to expand/collapse).
 
+Shift-click adds to the selection. Settings → Viewport controls translation, rotation, and scale snapping, grid size, and an infinite follow-grid.
+
 ## Console
 
 The bottom **Console** dock logs status messages, warnings, and errors (with color-coded levels) and auto-scrolls to the newest line. Use **Clear Console** to empty it. Type commands in the input field; `help` lists them. Examples: `select all`, `generate plank`, `move 1 0 0`, `grid off`, `export glb`.
@@ -16,6 +18,7 @@ The bottom **Console** dock logs status messages, warnings, and errors (with col
 | Pan camera | Middle-drag |
 | Zoom | Mouse wheel |
 | Select part | Left-click on part / gizmo (clicking empty space keeps selection) |
+| Add to selection | Shift-click a part or tree item |
 | Move part (ground plane) | Left-drag on part |
 | Move along axis | Left-drag on a gizmo arrow |
 | Scale along axis | Left-drag on a yellow scale handle |

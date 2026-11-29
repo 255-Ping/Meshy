@@ -15,16 +15,21 @@ static func build_export_node(asset: MeshyAssetData, opts: MeshyExportOptions) -
 		if pd == null or not pd.visible:
 			nodes.append(null)
 			continue
-		var mi := MeshInstance3D.new()
+		var mi: Node3D
+		if pd.mesh == null:
+			mi = Node3D.new()
+		else:
+			var mesh_node := MeshInstance3D.new()
+			mesh_node.mesh = pd.mesh
+			mi = mesh_node
 		mi.name = pd.part_name if pd.part_name != "" else ("Part_" + str(i))
-		mi.mesh = pd.mesh
 		mi.global_transform = pd.transform
 		mi.scale = Vector3.ONE * opts.scale_factor
 		var slot = asset.get_material_slot(pd.material_slot) if pd.material_slot >= 0 else null
 		if slot == null and asset.material_slots.size() > 0:
 			slot = asset.material_slots[0]
-		if slot:
-			mi.material_override = slot.build_material()
+		if slot and mi is MeshInstance3D:
+			(mi as MeshInstance3D).material_override = slot.build_material()
 		nodes.append(mi)
 	# parenting
 	for i in range(parts.size()):

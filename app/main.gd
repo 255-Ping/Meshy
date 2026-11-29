@@ -80,6 +80,9 @@ var prop_color_btn: Button
 var prop_color_swatch: ColorRect
 var base_color_swatch: ColorRect
 var accent_color_swatch: ColorRect
+var dir_color_swatch: ColorRect
+var amb_color_swatch: ColorRect
+var bg_color_swatch: ColorRect
 var prop_rough: SpinBox
 var prop_shape_opt: OptionButton
 var prop_empty_label: Label
@@ -1128,16 +1131,20 @@ func _refresh_hierarchy():
 		item.set_meta("part_index", -1)
 
 func _on_hierarchy_selected():
-	var item = hierarchy_tree.get_selected()
-	if item == null:
+	var selected = hierarchy_tree.get_selected()
+	if selected == null:
 		return
-	if not item.has_meta("part_index"):
-		return
-	var idx = item.get_meta("part_index")
-	if idx == -1:
-		return
-	if idx >= 0 and idx < viewport.part_nodes.size():
-		viewport.select_part(idx)
+	viewport.deselect()
+	var first := true
+	var item = hierarchy_tree.get_next_selected(null)
+	while item != null:
+		if item.has_meta("part_index"):
+			var idx = item.get_meta("part_index")
+			if idx >= 0 and idx < viewport.part_nodes.size():
+				viewport.select_part(idx, not first)
+				first = false
+		item = hierarchy_tree.get_next_selected(item)
+	_update_properties_from_selection()
 
 func _snapshot_asset() -> Dictionary:
 	var data := {"parts": [], "slots": []}
@@ -1542,6 +1549,12 @@ func _open_color_window(target: String = "albedo"):
 		cur_color = base_color_swatch.color
 	elif target == "accent" and accent_color_swatch:
 		cur_color = accent_color_swatch.color
+	elif target == "dir_color":
+		cur_color = viewport.dir_color
+	elif target == "amb_color":
+		cur_color = viewport.amb_color
+	elif target == "bg_color":
+		cur_color = viewport.bg_color
 	picker.color = cur_color
 	picker.custom_minimum_size = Vector2(400, 300)
 	picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1554,6 +1567,15 @@ func _open_color_window(target: String = "albedo"):
 			base_color_swatch.color = picker.color
 		elif target == "accent" and accent_color_swatch:
 			accent_color_swatch.color = picker.color
+		elif target == "dir_color":
+			dir_color_swatch.color = picker.color
+			viewport.set_custom_lighting(picker.color, viewport.amb_color, viewport.bg_color, viewport.dir_energy, viewport.amb_energy)
+		elif target == "amb_color":
+			amb_color_swatch.color = picker.color
+			viewport.set_custom_lighting(viewport.dir_color, picker.color, viewport.bg_color, viewport.dir_energy, viewport.amb_energy)
+		elif target == "bg_color":
+			bg_color_swatch.color = picker.color
+			viewport.set_custom_lighting(viewport.dir_color, viewport.amb_color, picker.color, viewport.dir_energy, viewport.amb_energy)
 		else:
 			material_slot.albedo_color = picker.color
 			prop_color_swatch.color = picker.color
@@ -1728,8 +1750,34 @@ func _open_settings_window():
 	vp_box.name = "Viewport"
 	tabs.add_child(vp_box)
 	vp_box.add_theme_constant_override("separation", 6)
+	var snap_toggle := CheckBox.new()
+	snap_toggle.text = "Snap to Grid"
+	snap_toggle.button_pressed = viewport.snap_enabled
+	snap_toggle.toggled.connect(func(v): viewport.snap_enabled = v)
+	vp_box.add_child(snap_toggle)
 	var snap_spin := _spin(vp_box, "Snap Size", 0.01, 2.0, viewport.snap_size, 0.01)
 	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
+	var rot_snap := CheckBox.new()
+	rot_snap.text = "Snap Rotation"
+	rot_snap.button_pressed = viewport.rotate_snap_enabled
+	rot_snap.toggled.connect(func(v): viewport.rotate_snap_enabled = v)
+	vp_box.add_child(rot_snap)
+	var rot_step := _spin(vp_box, "Rotation Step", 1, 90, viewport.rotate_snap_step, 1)
+	rot_step.value_changed.connect(func(v): viewport.rotate_snap_step = v)
+	var scale_snap := CheckBox.new()
+	scale_snap.text = "Snap Scale"
+	scale_snap.button_pressed = viewport.scale_snap_enabled
+	scale_snap.toggled.connect(func(v): viewport.scale_snap_enabled = v)
+	vp_box.add_child(scale_snap)
+	var scale_step := _spin(vp_box, "Scale Step", 0.01, 5.0, viewport.scale_snap_step, 0.01)
+	scale_step.value_changed.connect(func(v): viewport.scale_snap_step = v)
+	var grid_size_spin := _spin(vp_box, "Grid Size", 2, 200, viewport.grid_size, 1)
+	grid_size_spin.value_changed.connect(func(v): viewport.set_grid_size(int(v)))
+	var grid_follow := CheckBox.new()
+	grid_follow.text = "Infinite Grid (follow camera)"
+	grid_follow.button_pressed = viewport.grid_follow
+	grid_follow.toggled.connect(func(v): viewport.grid_follow = v)
+	vp_box.add_child(grid_follow)
 	var grid_toggle := CheckBox.new()
 	grid_toggle.text = "Show Grid"
 	grid_toggle.button_pressed = viewport.grid_enabled
@@ -1740,6 +1788,31 @@ func _open_settings_window():
 	wire_toggle.button_pressed = viewport.wireframe_enabled
 	wire_toggle.toggled.connect(func(v): viewport.set_wireframe(v))
 	vp_box.add_child(wire_toggle)
+
+	# Lighting tab
+	var light_box := VBoxContainer.new()
+	light_box.name = "Lighting"
+	tabs.add_child(light_box)
+	light_box.add_theme_constant_override("separation", 6)
+	for spec in [["dir_color", "Directional", viewport.dir_color], ["amb_color", "Ambient", viewport.amb_color], ["bg_color", "Background", viewport.bg_color]]:
+		var row := HBoxContainer.new()
+		light_box.add_child(row)
+		var b := Button.new()
+		b.text = str(spec[1]) + " Color"
+		b.pressed.connect(func(t=spec[0]): _open_color_window(t))
+		row.add_child(b)
+		var sw := ColorRect.new()
+		sw.custom_minimum_size = Vector2(40, 20)
+		sw.color = spec[2]
+		row.add_child(sw)
+		match spec[0]:
+			"dir_color": dir_color_swatch = sw
+			"amb_color": amb_color_swatch = sw
+			"bg_color": bg_color_swatch = sw
+	var de := _spin(light_box, "Directional Energy", 0.0, 4.0, viewport.dir_energy, 0.05)
+	de.value_changed.connect(func(v): viewport.dir_energy = v; viewport.set_custom_lighting(viewport.dir_color, viewport.amb_color, viewport.bg_color, viewport.dir_energy, viewport.amb_energy))
+	var ae := _spin(light_box, "Ambient Energy", 0.0, 4.0, viewport.amb_energy, 0.05)
+	ae.value_changed.connect(func(v): viewport.amb_energy = v; viewport.set_custom_lighting(viewport.dir_color, viewport.amb_color, viewport.bg_color, viewport.dir_energy, viewport.amb_energy))
 
 	# About tab
 	var about := VBoxContainer.new()
@@ -1875,6 +1948,7 @@ func _build_hierarchy_dock(vbox: VBoxContainer):
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_add_section(vbox, "Hierarchy")
 	hierarchy_tree = HierarchyTree.new()
+	hierarchy_tree.select_mode = Tree.SelectMode.SELECT_MULTI
 	hierarchy_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hierarchy_tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hierarchy_tree.custom_minimum_size = Vector2(0, 30)
