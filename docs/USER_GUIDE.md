@@ -97,6 +97,16 @@ Default layout: Tools (tabbed with Hierarchy) on the left, Viewport in the cente
 - Lighting presets: daylight, overcast forest, forge/torch.
 - Wireframe toggle, flat vs. smooth shading, grid toggle, snap-to-grid toggle + snap size.
 
+## Troubleshooting
+
+- **Nothing visible in viewport**: make sure a part was generated; orbit with left-drag on empty space and zoom with the wheel.
+- **Cannot see all fields in a dock**: docks scroll vertically; use the scrollbar on the right edge of the dock.
+- **Part looks too dark/bright**: adjust the lighting preset (daylight/overcast/forge) in the Tools dock or Settings → Viewport.
+- **Hotkeys not doing anything**: click outside text fields first; while typing in a field, hotkeys are disabled.
+- **Selection highlight stuck**: press Ctrl+D or Escape to deselect.
+- **Export fails**: check the Console dock for the error code/path; ensure the target directory is writable.
+- **Undo/redo missing an action**: not all settings changes are undoable (hotkeys, dock layout, window sizes); model edits are.
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md)

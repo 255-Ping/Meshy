@@ -112,6 +112,7 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 - [User Guide](docs/USER_GUIDE.md) — detailed usage walkthrough.
 - [Development](docs/DEVELOPMENT.md) — extending the project.
 - [API Reference](docs/API_REFERENCE.md) — core classes and methods.
+- [Roadmap](docs/ROADMAP.md) — known gaps and next steps.
 - [Screenshots](docs/screenshots/) — historical UI snapshots.
 
 ---
@@ -122,4 +123,4 @@ UI uses **Chakra Petch** (SIL OFL 1.1), bundled in `assets/fonts/`.
 
 ## License
 
-This project is licensed under **CC BY-NC 4.0** (Creative Commons Attribution-NonCommercial 4.0). You may use, modify, and share it for non-commercial purposes with attribution. Selling modified or unmodified copies is not permitted. See `LICENSE`.
+This project is licensed under the **PolyForm Noncommercial License 1.0.0** — a software-focused noncommercial license. You may use, modify, and redistribute it for noncommercial purposes; selling copies or modified versions is not permitted. See `LICENSE`.

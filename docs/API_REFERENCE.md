@@ -76,6 +76,31 @@
 ### `HierarchyTree` (`app/hierarchy_tree.gd`)
 - Extends `Tree`; drag-and-drop reparenting.
 - Signal: `reparent_requested(child_index, new_parent_index)`
+## Console & Commands
+
+- Console input (bottom dock) accepts commands; type `help` for the full list.
+- Common: `select <name|index|all>`, `generate <type>`, `move/rot/scale <x> <y> <z>`, `export <format>`, `light <preset>`, `stat`, `clear`.
+- `_log(message, level)` in `app/main.gd` writes to the Console and status bar.
+
+## Undo / Redo
+
+- `app/main.gd` uses snapshot commands (`_snapshot_asset`, `_restore_asset`, `_push_command`).
+- Covered: transforms, generation, deletion, parenting, property edits, textures/colors, console transforms.
+- History is capped at 100 entries; rapid property edits are coalesced.
+- Shortcuts: Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z.
+
+## Hotkeys
+
+- Bindings live in `hotkeys: Dictionary` in `app/main.gd`.
+- Persisted to `user://hotkeys.json`; edited in Windows → Settings → Hotkeys.
+- Arrow keys move selected parts relative to the camera; Ctrl+Arrow orbits.
+
+## Gizmo
+
+- `app/viewport_3d.gd` gizmo handles store `axis` (0/1/2) and `mode` (`translate`/`scale`/`rotate`).
+- Hover highlights the handle; drag uses `_drag_axis()` / `_drag_scale()` / `_drag_rotate()`.
+- Rotate rings: X cyan, Y purple, Z yellow; X/Z respond to vertical drag, Y to horizontal.
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md)
