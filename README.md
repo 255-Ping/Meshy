@@ -112,6 +112,7 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 - [User Guide](docs/USER_GUIDE.md) — detailed usage walkthrough.
 - [Development](docs/DEVELOPMENT.md) — extending the project.
 - [API Reference](docs/API_REFERENCE.md) — core classes and methods.
+- [Screenshots](docs/screenshots/) — historical UI snapshots.
 
 ---
 
