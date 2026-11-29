@@ -52,6 +52,7 @@ var console_history_index: int = -1
 var window_states: Dictionary = {}
 var autosave_timer: Timer
 var start_menu: Control = null
+var main_ui_root: VBoxContainer
 var show_start_menu: bool = true
 var dirty_label: Label
 
@@ -142,7 +143,6 @@ func _ready():
 	add_child(autosave_timer)
 	autosave_timer.start()
 	_sync_viewport_ui()
-	_generate_part()
 	_update_viewport_material()
 	_show_start_menu()
 	if not dock_presets.has("Default"):
@@ -386,12 +386,16 @@ func _show_start_menu():
 			start_menu.visible = true
 	)
 	start_menu.quit_app.connect(func(): get_tree().quit())
+	if main_ui_root:
+		main_ui_root.visible = false
 	add_child(start_menu)
 
 func _close_start_menu():
 	if start_menu:
 		start_menu.queue_free()
 		start_menu = null
+	if main_ui_root:
+		main_ui_root.visible = true
 
 func _load_project(path: String):
 	var res = load(path)
@@ -432,9 +436,10 @@ func _on_start_autosave():
 	_load_project(OS.get_user_data_dir().path_join("autosave.tres"))
 
 func _build_layout():
-	var root_vbox := VBoxContainer.new()
-	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(root_vbox)
+	main_ui_root = VBoxContainer.new()
+	main_ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(main_ui_root)
+	var root_vbox := main_ui_root
 
 	var menubar := MenuBar.new()
 	menubar.prefer_global_menu = false
