@@ -1845,7 +1845,7 @@ func _open_settings_window():
 		"Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\n" + \
 		"Stylized low-poly modular prop builder.\n\n" + \
 		"Author: [url=https://github.com/255-Ping]255-Ping[/url]\n" + \
-		"[url=https://github.com/255-Ping/Meshy]Repo[/url]  •  [url=https://github.com/255-Ping/Meshy/wiki]Guide[/url]\n\n" + \
+		"[url=https://github.com/255-Ping/Meshy]Repo[/url]  •  [url=https://github.com/255-Ping/Meshy/blob/main/docs/README.md]Guide[/url]\n\n" + \
 		"Licensed [url=https://polyformproject.org/licenses/noncommercial/1.0.0/]PolyForm Noncommercial 1.0.0[/url]."
 	about_rich.meta_clicked.connect(func(url): OS.shell_open(str(url)))
 	about.add_child(about_rich)
