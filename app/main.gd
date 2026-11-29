@@ -383,7 +383,6 @@ func _show_start_menu():
 	if not show_start_menu:
 		return
 	start_menu = StartMenu.new()
-	start_menu.set_recent(recent_files)
 	start_menu.new_project.connect(_on_start_new)
 	start_menu.open_project.connect(_on_start_open)
 	start_menu.open_recent.connect(_on_start_recent)
@@ -399,6 +398,7 @@ func _show_start_menu():
 	if main_ui_root:
 		main_ui_root.visible = false
 	add_child(start_menu)
+	start_menu.set_recent(recent_files)
 
 func _close_start_menu():
 	if start_menu:
