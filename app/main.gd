@@ -57,6 +57,8 @@ var start_menu: Control = null
 var main_ui_root: VBoxContainer
 var show_start_menu: bool = true
 var dirty_label: Label
+var save_icon: TextureRect
+var save_icon_mat: ShaderMaterial
 
 var status_label: Label
 var version_label: Label
@@ -150,6 +152,7 @@ func _ready():
 	autosave_timer.start()
 	_sync_viewport_ui()
 	_update_viewport_material()
+	_update_title()
 	_show_start_menu()
 	if not dock_presets.has("Default"):
 		_save_dock_preset("Default")
@@ -386,6 +389,8 @@ func _mark_dirty():
 func _update_title():
 	if dirty_label:
 		dirty_label.text = " • Unsaved" if asset_dirty else ""
+	if save_icon_mat:
+		save_icon_mat.set_shader_parameter("tint", Color(0.85, 0.32, 0.12, 1.0) if asset_dirty else Color(0.45, 0.46, 0.5, 1.0))
 
 func _show_start_menu():
 	if not show_start_menu:
@@ -561,6 +566,22 @@ func _build_layout():
 	_log("Ready")
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_bar.add_child(status_label)
+	save_icon = TextureRect.new()
+	save_icon.texture = load("res://assets/icons/floppy_icon.png")
+	save_icon.custom_minimum_size = Vector2(16, 16)
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform vec4 tint : source_color = vec4(0.5, 0.5, 0.5, 1.0);
+void fragment() {
+	float a = texture(TEXTURE, UV).a;
+	COLOR = vec4(tint.rgb, a * tint.a);
+}
+"""
+	save_icon_mat = ShaderMaterial.new()
+	save_icon_mat.shader = sh
+	save_icon.material = save_icon_mat
+	status_bar.add_child(save_icon)
 	dirty_label = Label.new()
 	dirty_label.text = ""
 	status_bar.add_child(dirty_label)
