@@ -1,12 +1,36 @@
-name: Release
+name: Checks and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Godot
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          sudo mv Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Import project
+        run: godot --headless --import
+      - name: Lint all scripts
+        run: |
+          for f in $(find . -name "*.gd"); do
+            godot --headless --check-only --script "res://${f#./}" || exit 1
+          done
+      - name: Core smoke tests
+        run: godot --headless --path . --script res://tests/test_core.gd
+
   export:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -27,7 +51,6 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
           unzip -o -q Godot_v4.7.2-stable_export_templates.tpz -d /tmp/tpl
           cp -r /tmp/tpl/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
-          ls ~/.local/share/godot/export_templates/4.7.2.stable | grep -i windows | head
 
       - name: Export Windows
         run: |
@@ -37,6 +60,10 @@ jobs:
       - name: Export Linux
         run: |
           XDG_DATA_HOME=$HOME/.local/share godot --headless --export-release "Linux/X11" builds/Meshy.x86_64
+
+      - name: Export macOS
+        run: |
+          XDG_DATA_HOME=$HOME/.local/share godot --headless --export-release "macOS" builds/Meshy.zip
 
       - name: Create source archive
         run: |
@@ -48,5 +75,6 @@ jobs:
           files: |
             builds/Meshy.exe
             builds/Meshy.x86_64
+            builds/Meshy.zip
             builds/Meshy-source.zip
           generate_release_notes: true

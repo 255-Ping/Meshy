@@ -178,13 +178,18 @@ static func _combine_asset_mesh(asset: MeshyAssetData, opts: MeshyExportOptions)
 		mesh = MeshyMeshUtils.apply_transform(mesh, Transform3D(Basis().scaled(Vector3.ONE * opts.scale_factor), Vector3.ZERO))
 	return mesh
 
-static func _export_collision(mesh: ArrayMesh, _opts: MeshyExportOptions, path: String) -> void:
+static func _export_collision(mesh: ArrayMesh, opts: MeshyExportOptions, path: String) -> void:
 	if mesh == null:
+		return
+	var arrays: Array = mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array else PackedVector3Array()
+	if opts.collision_type == "convex":
+		var convex := ConvexPolygonShape3D.new()
+		convex.points = verts
+		ResourceSaver.save(convex, path)
 		return
 	var shape := ConcavePolygonShape3D.new()
 	var faces := PackedVector3Array()
-	var arrays: Array = mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array else PackedVector3Array()
 	var idx_raw = arrays[Mesh.ARRAY_INDEX]
 	var idx: PackedInt32Array = idx_raw if idx_raw is PackedInt32Array else PackedInt32Array()
 	if idx.is_empty():

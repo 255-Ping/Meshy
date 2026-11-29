@@ -38,6 +38,7 @@ The bottom **Console** dock logs status messages, warnings, and errors (with col
 | Ctrl + A | Select all parts |
 | Ctrl + S | Save (Save As if never saved) |
 | Ctrl + Shift + S | Save As |
+| Ctrl + S (new file) | Save As fallback |
 | Ctrl + Z / Ctrl + Y | Undo / redo |
 | Delete / Backspace | Delete selected parts |
 | Escape / Ctrl + D | Deselect |
@@ -64,8 +65,8 @@ Hotkeys can be rebound in **Windows → Settings Window → Hotkeys** tab.
 - Select a part (click in viewport or Hierarchy tree).
 - The **Properties** dock shows transform (position, Rot X/Y/Z, Scale X/Y/Z), material (color, roughness, textures), and shape.
 - Changing transform fields updates the part live.
-- **Generate Texture** creates stylized albedo/roughness/normal maps.
-- **Import Albedo / Import Normal** load custom PNG/JPG/WebP.
+- **Generate Texture** creates stylized albedo/roughness/normal maps; an imported mask image can modulate the grain.
+- **Import Albedo / Import Normal / Import Mask** load custom PNG/JPG/WebP.
 
 ## Hierarchy
 
@@ -85,7 +86,7 @@ Use **File → Export Window**:
 - **GLB**: binary glTF 2.0 (textures embedded or extracted).
 - **OBJ**: `.obj` + `.mtl` + texture PNGs.
 - **TRES**: Godot `ArrayMesh` resource (+ optional collision `.res`).
-- Options: scale factor, embed textures, generate collision (ConcavePolygonShape3D).
+- Options: scale factor, embed textures, collision type (trimesh or convex), export folder.
 
 FBX is not natively writable; use the GLB export plus the external CLI hook in `MeshyExporters.export_fbx_hook`.
 

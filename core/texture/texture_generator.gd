@@ -16,6 +16,8 @@ class Params:
 	var pixelate: bool = false
 	var pixel_size: int = 4
 	var quantize_steps: int = 0  # 0 = off
+	var mask_image: Image
+	var mask_strength: float = 0.5
 	var rng_seed: int = 1
 
 static func generate(p: Params) -> Dictionary:
@@ -37,6 +39,11 @@ static func generate(p: Params) -> Dictionary:
 			var moss_mask: float = clamp((_noise(uv * 3.0 + Vector2(5.0, 5.0)) - 0.4) * 2.0, 0.0, 1.0) * p.moss_amount
 			moss_mask *= smoothstep(0.6, 1.0, uv.y)  # lower areas? arbitrary
 			var dirt_mask: float = clamp((_noise(uv * 5.0 + Vector2(21.0, 3.0)) - 0.5) * 2.0, 0.0, 1.0) * p.dirt_amount
+			var mask_val := 1.0
+			if p.mask_image != null and p.mask_strength > 0.0:
+				var mx: int = clamp(int(uv.x * p.mask_image.get_width()), 0, p.mask_image.get_width() - 1)
+				var my: int = clamp(int(uv.y * p.mask_image.get_height()), 0, p.mask_image.get_height() - 1)
+				mask_val = lerp(1.0, p.mask_image.get_pixel(mx, my).r, p.mask_strength)
 
 			var col := p.base_color
 			if p.style == "wood":
@@ -52,6 +59,7 @@ static func generate(p: Params) -> Dictionary:
 			# dirt
 			col = col.lerp(p.dirt_color, dirt_mask)
 
+			grain *= mask_val
 			var h: float = grain * 0.4 + n1 * 0.2 + (1.0 - wear_mask) * 0.2
 			h = clamp(h, 0.0, 1.0)
 			var rgh: float = 0.7 + grain * 0.2 - wear_mask * 0.3 + moss_mask * 0.1

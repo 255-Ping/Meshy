@@ -9,6 +9,8 @@ extends Resource
 @export var roughness_texture: Texture2D
 @export var normal_texture: Texture2D
 @export var height_texture: Texture2D
+@export var mask_texture: Texture2D
+@export var mask_strength: float = 0.5
 @export var use_triplanar: bool = false
 
 func build_material() -> StandardMaterial3D:

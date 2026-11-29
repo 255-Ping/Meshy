@@ -51,6 +51,7 @@ var asset_dirty: bool = false
 var console_history: Array = []
 var console_history_index: int = -1
 var window_states: Dictionary = {}
+var lighting_presets: Dictionary = {}
 var autosave_timer: Timer
 var start_menu: Control = null
 var main_ui_root: VBoxContainer
@@ -121,6 +122,7 @@ var last_export_name: String = "meshy_model"
 var scale_spin: SpinBox
 var embed_check: CheckBox
 var collision_check: CheckBox
+var collision_type_opt: OptionButton
 
 func _ready():
 	asset = MeshyAssetData.new()
@@ -335,12 +337,17 @@ func _load_app_settings():
 	f.close()
 	if not (data is Dictionary):
 		return
-	recent_files = data.get("recent_files", [])
+	var rf = data.get("recent_files", [])
+	recent_files = []
+	for p in rf:
+		if FileAccess.file_exists(str(p)):
+			recent_files.append(str(p))
 	last_save_path = str(data.get("last_save_path", ""))
 	current_project_path = str(data.get("current_project_path", ""))
 	console_history = data.get("console_history", [])
 	window_states = data.get("window_states", {})
 	show_start_menu = bool(data.get("show_start_menu", true))
+	lighting_presets = data.get("lighting_presets", {})
 	export_dir = str(data.get("export_dir", ""))
 	last_export_name = str(data.get("last_export_name", "meshy_model"))
 
@@ -357,6 +364,7 @@ func _save_app_settings():
 		"export_dir": export_dir,
 		"last_export_name": export_name.text if export_name else "meshy_model",
 		"current_project_path": current_project_path,
+		"lighting_presets": lighting_presets,
 	}))
 	f.close()
 
@@ -429,6 +437,9 @@ func _load_project(path: String):
 	var res = load(path)
 	if not (res is MeshyAssetData):
 		_log("Not a Meshy project: " + path, "error")
+		return
+	if not (res.parts is Array) or not (res.material_slots is Array):
+		_log("Corrupt project file: " + path, "error")
 		return
 	asset = res
 	if asset.material_slots.is_empty():
@@ -847,6 +858,7 @@ func _generate_part():
 		var pd := MeshyPartData.new()
 		pd.part_name = "Empty Point"
 		pd.mesh = null
+		pd.generator_params = {"type": "Empty Point"}
 		pd.transform = Transform3D(Basis(), Vector3(asset.parts.size() * 1.2, 0, 0))
 		pd.material_slot = 0
 		asset.add_part(pd)
@@ -863,6 +875,7 @@ func _generate_part():
 		var pd := MeshyPartData.new()
 		pd.part_name = t
 		pd.mesh = mesh
+		pd.generator_params = {"type": t, "x": sx, "y": sy, "z": sz, "bevel": bevel, "segments": int(seg_spin.value), "radius": radius_spin.value, "length": length_spin.value}
 		pd.transform = Transform3D(Basis(), Vector3(asset.parts.size() * 1.2, 0, 0))
 		pd.material_slot = 0
 		asset.add_part(pd)
@@ -926,6 +939,9 @@ func _generate_texture():
 	params.pixel_size = int(pix_size.value)
 	params.quantize_steps = int(quant_spin.value)
 	params.rng_seed = randi() % 100000
+	params.mask_strength = material_slot.mask_strength
+	if material_slot.mask_texture:
+		params.mask_image = material_slot.mask_texture.get_image()
 	var res := MeshyTextureGenerator.generate(params)
 	var albedo_tex := ImageTexture.create_from_image(res["albedo"])
 	var rough_tex := ImageTexture.create_from_image(res["roughness"])
@@ -957,6 +973,8 @@ func _import_texture(slot: String):
 				material_slot.roughness_texture = tex
 			"normal":
 				material_slot.normal_texture = tex
+			"mask":
+				material_slot.mask_texture = tex
 		_update_viewport_material()
 		_push_command(before_import, _snapshot_asset(), "Import " + slot)
 		_log("Imported " + slot)
@@ -993,6 +1011,7 @@ func _export(fmt: String):
 	opts.embed_textures = embed_check.button_pressed
 	opts.separate_textures = not embed_check.button_pressed
 	opts.generate_collision = collision_check.button_pressed
+	opts.collision_type = collision_type_opt.get_item_text(collision_type_opt.selected) if collision_type_opt else "trimesh"
 	opts.output_name = export_name.text
 	var base := export_dir
 	if base == "":
@@ -1167,6 +1186,15 @@ func _build_properties_dock(vbox: VBoxContainer):
 	m_box.add_child(prop_color_swatch)
 	prop_rough = _spin(m_box, "Roughness", 0.0, 1.0, 0.85, 0.05)
 	prop_controls.append(prop_rough.get_parent())
+	var tri := CheckBox.new()
+	tri.text = "Triplanar UV"
+	tri.button_pressed = material_slot.use_triplanar
+	tri.toggled.connect(func(v):
+		material_slot.use_triplanar = v
+		_update_viewport_material()
+	)
+	m_box.add_child(tri)
+	prop_controls.append(tri)
 	var imp_alb := Button.new()
 	imp_alb.text = "Import Albedo"
 	imp_alb.pressed.connect(func(): _import_texture("albedo"))
@@ -1175,6 +1203,10 @@ func _build_properties_dock(vbox: VBoxContainer):
 	imp_nrm.text = "Import Normal"
 	imp_nrm.pressed.connect(func(): _import_texture("normal"))
 	m_box.add_child(imp_nrm)
+	var imp_mask := Button.new()
+	imp_mask.text = "Import Mask"
+	imp_mask.pressed.connect(func(): _import_texture("mask"))
+	m_box.add_child(imp_mask)
 	# Texture generator foldable
 	var tex_fold := FoldableContainer.new()
 	tex_fold.title = "Texture"
@@ -1333,8 +1365,45 @@ func _apply_properties_to_selection():
 	node.transform = node_xf
 	asset.parts[viewport.selected_index].transform = node_xf
 
+func _build_part_mesh(params: Dictionary) -> ArrayMesh:
+	var t := str(params.get("type", "Plank"))
+	var sx := float(params.get("x", 1.0))
+	var sy := float(params.get("y", 0.12))
+	var sz := float(params.get("z", 0.3))
+	var bevel := float(params.get("bevel", 0.03))
+	var seg := int(params.get("segments", 8))
+	var radius := float(params.get("radius", 0.12))
+	var length := float(params.get("length", 1.0))
+	match t:
+		"Plank": return MeshyPrimitiveBuilders.plank(Vector3(sx, sy, sz), bevel)
+		"Beam": return MeshyPrimitiveBuilders.beam(Vector3(sx, sy, sz), bevel)
+		"Stone Block": return MeshyPrimitiveBuilders.stone_block(Vector3(sx, sy, sz), bevel)
+		"Log": return MeshyPrimitiveBuilders.log(length, radius, seg)
+		"Post": return MeshyPrimitiveBuilders.post(length, radius, seg)
+		"Crate": return MeshyPrimitiveBuilders.crate(Vector3(sx, sy, sz), bevel)
+		"Shield": return MeshyPrimitiveBuilders.shield(radius, sz)
+		"Torch": return MeshyPrimitiveBuilders.torch(length, radius)
+	return null
+
 func _regenerate_selected_shape():
-	_log("Shape regeneration not yet wired", "warning")
+	if viewport.selected_indices.is_empty():
+		_log("Select a part first", "warning")
+		return
+	var before := _snapshot_asset()
+	var count := 0
+	for i in viewport.selected_indices:
+		if i < 0 or i >= asset.parts.size():
+			continue
+		var params: Dictionary = asset.parts[i].generator_params
+		if params.is_empty() or str(params.get("type", "")) == "Empty Point":
+			continue
+		var mesh := _build_part_mesh(params)
+		if mesh:
+			asset.parts[i].mesh = mesh
+			count += 1
+	viewport.set_asset(asset)
+	_push_command(before, _snapshot_asset(), "Regenerate Shape")
+	_log("Regenerated " + str(count) + " part(s)", "success")
 
 func _refresh_asset_list():
 	pass
@@ -1385,6 +1454,7 @@ func _snapshot_asset() -> Dictionary:
 			"roughness": slot.roughness, "metallic": slot.metallic,
 			"albedo": slot.albedo_texture, "roughness_tex": slot.roughness_texture,
 			"normal": slot.normal_texture, "height": slot.height_texture,
+			"mask": slot.mask_texture, "mask_strength": slot.mask_strength,
 		})
 	return data
 
@@ -1401,6 +1471,8 @@ func _restore_asset(data: Dictionary):
 		slot.roughness_texture = sd.get("roughness_tex")
 		slot.normal_texture = sd.get("normal")
 		slot.height_texture = sd.get("height")
+		slot.mask_texture = sd.get("mask")
+		slot.mask_strength = float(sd.get("mask_strength", 0.5))
 		asset.add_material_slot(slot)
 	for pd in data.get("parts", []):
 		var p := MeshyPartData.new()
@@ -1949,6 +2021,10 @@ func _open_export_window():
 	var col_cb := CheckBox.new()
 	col_cb.text = "Generate Collision"
 	vbox.add_child(col_cb)
+	collision_type_opt = OptionButton.new()
+	collision_type_opt.add_item("trimesh")
+	collision_type_opt.add_item("convex")
+	vbox.add_child(collision_type_opt)
 	var btn_glb := Button.new()
 	btn_glb.text = "Export GLB"
 	btn_glb.pressed.connect(func():
@@ -2128,6 +2204,53 @@ func _open_settings_window():
 			"dir_color": dir_color_swatch = sw
 			"amb_color": amb_color_swatch = sw
 			"bg_color": bg_color_swatch = sw
+	var preset_row := HBoxContainer.new()
+	light_box.add_child(preset_row)
+	var preset_opt := OptionButton.new()
+	preset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for k in lighting_presets.keys():
+		preset_opt.add_item(k)
+	preset_row.add_child(preset_opt)
+	var load_preset := Button.new()
+	load_preset.text = "Load"
+	load_preset.pressed.connect(func():
+		if preset_opt.item_count == 0:
+			return
+		var key := preset_opt.get_item_text(preset_opt.selected)
+		var d = lighting_presets.get(key, null)
+		if d is Dictionary:
+			viewport.set_custom_lighting(
+				Color.from_string(str(d.get("dir", "#ffffff")), Color.WHITE),
+				Color.from_string(str(d.get("amb", "#888888")), Color.GRAY),
+				Color.from_string(str(d.get("bg", "#333333")), Color.DARK_GRAY),
+				float(d.get("de", 1.0)), float(d.get("ae", 0.5)))
+			_log("Loaded lighting preset: " + key)
+	)
+	preset_row.add_child(load_preset)
+	var name_row := HBoxContainer.new()
+	light_box.add_child(name_row)
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = "Preset name"
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(name_edit)
+	var save_preset := Button.new()
+	save_preset.text = "Save"
+	save_preset.pressed.connect(func():
+		var key := name_edit.text.strip_edges()
+		if key == "":
+			return
+		lighting_presets[key] = {
+			"dir": viewport.dir_color.to_html(),
+			"amb": viewport.amb_color.to_html(),
+			"bg": viewport.bg_color.to_html(),
+			"de": viewport.dir_energy,
+			"ae": viewport.amb_energy,
+		}
+		preset_opt.add_item(key)
+		_save_app_settings()
+		_log("Saved lighting preset: " + key)
+	)
+	name_row.add_child(save_preset)
 	var de := _spin(light_box, "Directional Energy", 0.0, 4.0, viewport.dir_energy, 0.05)
 	de.value_changed.connect(func(v): viewport.dir_energy = v; viewport.set_custom_lighting(viewport.dir_color, viewport.amb_color, viewport.bg_color, viewport.dir_energy, viewport.amb_energy))
 	var ae := _spin(light_box, "Ambient Energy", 0.0, 4.0, viewport.amb_energy, 0.05)
