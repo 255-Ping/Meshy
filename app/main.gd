@@ -1837,9 +1837,18 @@ func _open_settings_window():
 	var about := VBoxContainer.new()
 	about.name = "About"
 	tabs.add_child(about)
-	var about_lbl := Label.new()
-	about_lbl.text = "Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\nStylized low-poly modular prop builder.\nLicensed PolyForm Noncommercial 1.0.0."
-	about.add_child(about_lbl)
+	var about_rich := RichTextLabel.new()
+	about_rich.bbcode_enabled = true
+	about_rich.fit_content = true
+	about_rich.custom_minimum_size = Vector2(0, 120)
+	about_rich.text = \
+		"Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\n" + \
+		"Stylized low-poly modular prop builder.\n\n" + \
+		"Author: [url=https://github.com/255-Ping]255-Ping[/url]\n" + \
+		"[url=https://github.com/255-Ping/Meshy]Repo[/url]  •  [url=https://github.com/255-Ping/Meshy/wiki]Guide[/url]\n\n" + \
+		"Licensed [url=https://polyformproject.org/licenses/noncommercial/1.0.0/]PolyForm Noncommercial 1.0.0[/url]."
+	about_rich.meta_clicked.connect(func(url): OS.shell_open(str(url)))
+	about.add_child(about_rich)
 
 	_sync_viewport_ui()
 	win.popup_centered(Vector2i(520, 560))
