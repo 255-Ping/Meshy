@@ -50,7 +50,8 @@ var highlight_material: StandardMaterial3D
 
 # Gizmo
 var gizmo_root: Node3D
-var gizmo_handles: Array = []  # MeshInstance3D
+var gizmo_handles: Array = []
+var hovered_gizmo: MeshInstance3D = null  # MeshInstance3D
 
 func _ready():
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -169,6 +170,7 @@ func _build_gizmo():
 		shaft.material_override = mat
 		shaft.set_meta("axis", i)
 		shaft.set_meta("mode", "translate")
+		shaft.set_meta("base_color", colors[i])
 		gizmo_root.add_child(shaft)
 		gizmo_handles.append(shaft)
 		# tip cone
@@ -181,6 +183,7 @@ func _build_gizmo():
 		tip.material_override = mat
 		tip.set_meta("axis", i)
 		tip.set_meta("mode", "translate")
+		tip.set_meta("base_color", colors[i])
 		gizmo_root.add_child(tip)
 		gizmo_handles.append(tip)
 		# scale handle (cube) at end
@@ -195,6 +198,7 @@ func _build_gizmo():
 		sh.material_override = smat
 		sh.set_meta("axis", i)
 		sh.set_meta("mode", "scale")
+		sh.set_meta("base_color", Color(1,1,0.2))
 		gizmo_root.add_child(sh)
 		gizmo_handles.append(sh)
 
@@ -228,11 +232,12 @@ func _build_gizmo():
 		ring.material_override = rmat
 		ring.set_meta("axis", i)
 		ring.set_meta("mode", "rotate")
+		ring.set_meta("base_color", [Color(0.2,0.9,0.9), Color(0.9,0.3,0.9), Color(0.9,0.9,0.2)][i])
 		gizmo_root.add_child(ring)
 		gizmo_handles.append(ring)
-	gizmo_handles[9].rotation_degrees = Vector3(90, 0, 0)
+	gizmo_handles[9].rotation_degrees = Vector3(0, 0, 90)
 	gizmo_handles[10].rotation_degrees = Vector3(0, 0, 0)
-	gizmo_handles[11].rotation_degrees = Vector3(90, 0, 90)
+	gizmo_handles[11].rotation_degrees = Vector3(90, 0, 0)
 
 func _update_camera():
 	if camera == null:
@@ -271,7 +276,6 @@ func _on_gui_input(event):
 						_node = preview_node
 						drag_start_pos = preview_node.position
 						drag_start_scale = preview_node.scale
-					drag_start_basis = camera.global_transform.basis
 					return
 				var idx := _pick_part(event.position)
 				if idx >= 0:
@@ -301,7 +305,7 @@ func _on_gui_input(event):
 					if hit != null:
 						drag_offset = preview_node.position - hit
 				else:
-					deselect()
+					# Clicking empty space keeps the current selection; orbit instead.
 					set_meta("dragging", true)
 			else:
 				dragging_part = false
@@ -345,6 +349,8 @@ func _on_gui_input(event):
 			var up := camera.global_transform.basis.y
 			pan_offset -= (right * event.relative.x + up * -event.relative.y) * 0.01 * orbit_distance
 			_update_camera()
+		else:
+			_update_gizmo_hover(event.position)
 
 func _drag_axis(mouse_pos: Vector2):
 	var node = null
@@ -373,6 +379,33 @@ func _drag_axis(mouse_pos: Vector2):
 	if selected_index >= 0 and selected_index < part_nodes.size():
 		emit_signal("part_moved", selected_index, node.transform)
 
+func _update_gizmo_hover(pos: Vector2):
+	if not gizmo_root.visible:
+		if hovered_gizmo:
+			_clear_gizmo_hover()
+		return
+	var giz: Variant = _pick_gizmo(pos)
+	var handle: MeshInstance3D = giz["handle"] if giz != null and giz is Dictionary and giz.has("handle") else null
+	if handle == hovered_gizmo:
+		return
+	_clear_gizmo_hover()
+	hovered_gizmo = handle
+	if hovered_gizmo and is_instance_valid(hovered_gizmo):
+		var base: Color = hovered_gizmo.get_meta("base_color", Color(1,1,1))
+		var mat = hovered_gizmo.material_override
+		if mat is StandardMaterial3D:
+			mat.albedo_color = base.lightened(0.45)
+		hovered_gizmo.scale = Vector3.ONE * 1.35
+
+func _clear_gizmo_hover():
+	if hovered_gizmo and is_instance_valid(hovered_gizmo):
+		var base: Color = hovered_gizmo.get_meta("base_color", Color(1,1,1))
+		var mat = hovered_gizmo.material_override
+		if mat is StandardMaterial3D:
+			mat.albedo_color = base
+		hovered_gizmo.scale = Vector3.ONE
+	hovered_gizmo = null
+
 func _drag_rotate(mouse_pos: Vector2):
 	var node = null
 	if selected_index >= 0 and selected_index < part_nodes.size():
@@ -382,14 +415,26 @@ func _drag_rotate(mouse_pos: Vector2):
 	if node == null:
 		return
 	var delta_px := mouse_pos - drag_start_mouse
-	var angle := deg_to_rad(delta_px.x * 0.5)
 	var axis := Vector3.ZERO
+	var px := 0.0
 	match drag_axis:
-		0: axis = Vector3.RIGHT
-		1: axis = Vector3.UP
-		2: axis = Vector3.FORWARD
-	var rot_basis := Basis(axis, angle)
-	node.transform = Transform3D(rot_basis * drag_start_basis, node.position)
+		0:
+			axis = Vector3.RIGHT
+			px = delta_px.y
+		1:
+			axis = Vector3.UP
+			px = delta_px.x
+		2:
+			axis = Vector3.FORWARD
+			px = delta_px.y
+	var angle := deg_to_rad(px * 0.5)
+	var sc := Vector3(drag_start_basis.x.length(), drag_start_basis.y.length(), drag_start_basis.z.length())
+	var rb: Basis = drag_start_basis
+	rb.x = rb.x.normalized()
+	rb.y = rb.y.normalized()
+	rb.z = rb.z.normalized()
+	var new_basis := (Basis(axis, angle) * rb).scaled(sc)
+	node.transform = Transform3D(new_basis, node.position)
 	if selected_index >= 0 and selected_index < part_nodes.size():
 		emit_signal("part_moved", selected_index, node.transform)
 
@@ -462,7 +507,7 @@ func _pick_gizmo(screen_pos: Vector2) -> Variant:
 		var local_dir := (inv.basis * dir).normalized()
 		var inter: Variant = aabb.intersects_ray(local_origin, local_dir)
 		if inter is Vector3:
-			return {"axis": h.get_meta("axis"), "mode": h.get_meta("mode")}
+			return {"axis": h.get_meta("axis"), "mode": h.get_meta("mode"), "handle": h}
 	return null
 
 func _pick_part(screen_pos: Vector2) -> int:

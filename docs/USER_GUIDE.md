@@ -11,7 +11,7 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 | Orbit camera | Left-drag on empty space |
 | Pan camera | Middle-drag |
 | Zoom | Mouse wheel |
-| Select part | Left-click on part / gizmo |
+| Select part | Left-click on part / gizmo (clicking empty space keeps selection) |
 | Move part (ground plane) | Left-drag on part |
 | Move along axis | Left-drag on a gizmo arrow |
 | Scale along axis | Left-drag on a yellow scale handle |
@@ -27,7 +27,7 @@ Tools and Properties panels use foldable sections (click the header to expand/co
 | Ctrl + A | Select all parts |
 | Ctrl + Z / Ctrl + Y | Undo / redo |
 | Delete / Backspace | Delete selected parts |
-| Escape | Deselect |
+| Escape / Ctrl + D | Deselect |
 | F | Frame selected parts |
 | G | Toggle grid |
 | W | Toggle wireframe |

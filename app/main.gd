@@ -409,30 +409,30 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 	panel.set_meta("dock_title", title)
 	if title == "Viewport":
 		panel.custom_minimum_size = Vector2(300, 200)
-		var vbox := VBoxContainer.new()
-		vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_theme_constant_override("separation", 6)
-		panel.add_child(vbox)
-		var title_bar := HBoxContainer.new()
-		vbox.add_child(title_bar)
-		vbox.move_child(title_bar, 0)
-		var lbl := Label.new()
-		lbl.text = title
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_bar.add_child(lbl)
-		var close_btn := Button.new()
-		close_btn.text = "\u00d7"
-		close_btn.focus_mode = Control.FOCUS_NONE
-		close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-		close_btn.pressed.connect(func(p=panel):
+		var vp_vbox := VBoxContainer.new()
+		vp_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vp_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vp_vbox.add_theme_constant_override("separation", 6)
+		panel.add_child(vp_vbox)
+		var vp_title_bar := HBoxContainer.new()
+		vp_vbox.add_child(vp_title_bar)
+		vp_vbox.move_child(vp_title_bar, 0)
+		var vp_lbl := Label.new()
+		vp_lbl.text = title
+		vp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vp_title_bar.add_child(vp_lbl)
+		var vp_close_btn := Button.new()
+		vp_close_btn.text = "\u00d7"
+		vp_close_btn.focus_mode = Control.FOCUS_NONE
+		vp_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		vp_close_btn.pressed.connect(func(p=panel):
 			if p.get_parent():
 				p.get_parent().remove_child(p)
 			p.visible = false
 			_update_all_region_tabs()
 		)
-		title_bar.add_child(close_btn)
-		title_bar.gui_input.connect(func(ev, p=panel, tb=title_bar, cb=close_btn):
+		vp_title_bar.add_child(vp_close_btn)
+		vp_title_bar.gui_input.connect(func(ev, p=panel, tb=vp_title_bar, cb=vp_close_btn):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 				if cb.get_global_rect().has_point(tb.get_global_mouse_position()):
 					return
@@ -440,7 +440,7 @@ func _create_dock(title: String, builder: Callable) -> PanelContainer:
 				preview.text = p.get_meta("dock_title")
 				tb.force_drag(p, preview)
 		)
-		builder.call(vbox)
+		builder.call(vp_vbox)
 		return panel
 	panel.custom_minimum_size = Vector2(220, 120)
 	var scroll := ScrollContainer.new()
@@ -1045,7 +1045,7 @@ func _update_multi_properties(ids: Array):
 				if c.has_node("SpinBox"):
 					c.get_node("SpinBox").value = v
 		elif c is SpinBox:
-			var v = _same_float(ids, func(i): return c.value)
+			var v = _same_float(ids, func(_i): return c.value)
 			vis = v != null
 		elif c is ColorRect:
 			var col = null
@@ -1256,7 +1256,11 @@ func _update_properties_from_selection():
 		prop_pos_x.value = xf.origin.x
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
-		var eul: Vector3 = xf.basis.get_euler()
+		var rb: Basis = xf.basis
+		rb.x = rb.x.normalized()
+		rb.y = rb.y.normalized()
+		rb.z = rb.z.normalized()
+		var eul: Vector3 = rb.get_euler()
 		prop_rot_x.value = rad_to_deg(eul.x)
 		prop_rot_y.value = rad_to_deg(eul.y)
 		prop_rot_z.value = rad_to_deg(eul.z)
@@ -1269,7 +1273,11 @@ func _update_properties_from_selection():
 		prop_pos_x.value = xf.origin.x
 		prop_pos_y.value = xf.origin.y
 		prop_pos_z.value = xf.origin.z
-		var eul: Vector3 = xf.basis.get_euler()
+		var rb: Basis = xf.basis
+		rb.x = rb.x.normalized()
+		rb.y = rb.y.normalized()
+		rb.z = rb.z.normalized()
+		var eul: Vector3 = rb.get_euler()
 		prop_rot_x.value = rad_to_deg(eul.x)
 		prop_rot_y.value = rad_to_deg(eul.y)
 		prop_rot_z.value = rad_to_deg(eul.z)
@@ -1435,7 +1443,7 @@ func _add_resize_edges(win: Window):
 		var handle := ColorRect.new()
 		handle.color = Color(0, 0, 0, 0)
 		handle.mouse_filter = Control.MOUSE_FILTER_STOP
-		handle.mouse_default_cursor_shape = cursor
+		handle.mouse_default_cursor_shape = cursor as Control.CursorShape
 		win.add_child(handle)
 		if side == "left":
 			handle.anchor_left = 0; handle.anchor_top = 0; handle.anchor_right = 0; handle.anchor_bottom = 1
@@ -1959,6 +1967,12 @@ func _input(event: InputEvent):
 		return
 	if ctrl and k.keycode == KEY_Y:
 		_redo()
+		get_viewport().set_input_as_handled()
+		return
+
+	# Ctrl+D deselect
+	if ctrl and k.keycode == KEY_D:
+		viewport.deselect()
 		get_viewport().set_input_as_handled()
 		return
 
