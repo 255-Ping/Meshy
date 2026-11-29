@@ -31,6 +31,19 @@ var wire_check: CheckBox
 var flat_check: CheckBox
 var grid_check: CheckBox
 var snap_check: CheckBox
+var snap_spin: SpinBox
+var set_snap_toggle: CheckBox
+var set_snap_spin: SpinBox
+var set_rot_snap: CheckBox
+var set_rot_step: SpinBox
+var set_scale_snap: CheckBox
+var set_scale_step: SpinBox
+var set_grid_size_spin: SpinBox
+var set_grid_follow: CheckBox
+var set_grid_toggle: CheckBox
+var set_wire_toggle: CheckBox
+var set_flat_toggle: CheckBox
+var syncing_viewport_ui: bool = false
 
 var status_label: Label
 var version_label: Label
@@ -112,6 +125,7 @@ func _ready():
 	collision_check = CheckBox.new()
 	_apply_theme()
 	_build_layout()
+	_sync_viewport_ui()
 	_generate_part()
 	_update_viewport_material()
 	if not dock_presets.has("Default"):
@@ -864,27 +878,27 @@ func _build_tools_dock(vbox: VBoxContainer):
 	lighting_opt = OptionButton.new()
 	for l in ["daylight", "overcast", "forge"]:
 		lighting_opt.add_item(l)
-	lighting_opt.item_selected.connect(func(i): viewport.set_lighting_preset(lighting_opt.get_item_text(i)))
+	lighting_opt.item_selected.connect(func(i): viewport.set_lighting_preset(lighting_opt.get_item_text(i)); _sync_viewport_ui())
 	vp.add_child(lighting_opt)
 	wire_check = CheckBox.new()
 	wire_check.text = "Wireframe"
-	wire_check.toggled.connect(func(v): viewport.set_wireframe(v))
+	wire_check.toggled.connect(func(v): viewport.set_wireframe(v); _sync_viewport_ui())
 	vp.add_child(wire_check)
 	flat_check = CheckBox.new()
 	flat_check.text = "Flat Shaded"
-	flat_check.toggled.connect(func(v): viewport.set_flat_shaded(v))
+	flat_check.toggled.connect(func(v): viewport.set_flat_shaded(v); _sync_viewport_ui())
 	vp.add_child(flat_check)
 	grid_check = CheckBox.new()
 	grid_check.text = "Grid"
 	grid_check.button_pressed = true
-	grid_check.toggled.connect(func(v): viewport.set_grid(v))
+	grid_check.toggled.connect(func(v): viewport.set_grid(v); _sync_viewport_ui())
 	vp.add_child(grid_check)
 	snap_check = CheckBox.new()
 	snap_check.text = "Snap to Grid"
-	snap_check.toggled.connect(func(v): viewport.snap_enabled = v)
+	snap_check.toggled.connect(func(v): viewport.snap_enabled = v; _sync_viewport_ui())
 	vp.add_child(snap_check)
-	var snap_spin := _spin(vp, "Snap Size", 0.01, 2.0, 0.25, 0.01)
-	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
+	snap_spin = _spin(vp, "Snap Size", 0.01, 2.0, 0.25, 0.01)
+	snap_spin.value_changed.connect(func(v): viewport.snap_size = v; _sync_viewport_ui())
 
 func _build_properties_dock(vbox: VBoxContainer):
 	prop_empty_label = Label.new()
@@ -1750,44 +1764,49 @@ func _open_settings_window():
 	vp_box.name = "Viewport"
 	tabs.add_child(vp_box)
 	vp_box.add_theme_constant_override("separation", 6)
-	var snap_toggle := CheckBox.new()
-	snap_toggle.text = "Snap to Grid"
-	snap_toggle.button_pressed = viewport.snap_enabled
-	snap_toggle.toggled.connect(func(v): viewport.snap_enabled = v)
-	vp_box.add_child(snap_toggle)
-	var snap_spin := _spin(vp_box, "Snap Size", 0.01, 2.0, viewport.snap_size, 0.01)
-	snap_spin.value_changed.connect(func(v): viewport.snap_size = v)
-	var rot_snap := CheckBox.new()
-	rot_snap.text = "Snap Rotation"
-	rot_snap.button_pressed = viewport.rotate_snap_enabled
-	rot_snap.toggled.connect(func(v): viewport.rotate_snap_enabled = v)
-	vp_box.add_child(rot_snap)
-	var rot_step := _spin(vp_box, "Rotation Step", 1, 90, viewport.rotate_snap_step, 1)
-	rot_step.value_changed.connect(func(v): viewport.rotate_snap_step = v)
-	var scale_snap := CheckBox.new()
-	scale_snap.text = "Snap Scale"
-	scale_snap.button_pressed = viewport.scale_snap_enabled
-	scale_snap.toggled.connect(func(v): viewport.scale_snap_enabled = v)
-	vp_box.add_child(scale_snap)
-	var scale_step := _spin(vp_box, "Scale Step", 0.01, 5.0, viewport.scale_snap_step, 0.01)
-	scale_step.value_changed.connect(func(v): viewport.scale_snap_step = v)
-	var grid_size_spin := _spin(vp_box, "Grid Size", 2, 200, viewport.grid_size, 1)
-	grid_size_spin.value_changed.connect(func(v): viewport.set_grid_size(int(v)))
-	var grid_follow := CheckBox.new()
-	grid_follow.text = "Infinite Grid (follow camera)"
-	grid_follow.button_pressed = viewport.grid_follow
-	grid_follow.toggled.connect(func(v): viewport.grid_follow = v)
-	vp_box.add_child(grid_follow)
-	var grid_toggle := CheckBox.new()
-	grid_toggle.text = "Show Grid"
-	grid_toggle.button_pressed = viewport.grid_enabled
-	grid_toggle.toggled.connect(func(v): viewport.set_grid(v))
-	vp_box.add_child(grid_toggle)
-	var wire_toggle := CheckBox.new()
-	wire_toggle.text = "Wireframe"
-	wire_toggle.button_pressed = viewport.wireframe_enabled
-	wire_toggle.toggled.connect(func(v): viewport.set_wireframe(v))
-	vp_box.add_child(wire_toggle)
+	set_snap_toggle = CheckBox.new()
+	set_snap_toggle.text = "Snap to Grid"
+	set_snap_toggle.button_pressed = viewport.snap_enabled
+	set_snap_toggle.toggled.connect(func(v): viewport.snap_enabled = v; _sync_viewport_ui())
+	vp_box.add_child(set_snap_toggle)
+	set_snap_spin = _spin(vp_box, "Snap Size", 0.01, 2.0, viewport.snap_size, 0.01)
+	set_snap_spin.value_changed.connect(func(v): viewport.snap_size = v; _sync_viewport_ui())
+	set_rot_snap = CheckBox.new()
+	set_rot_snap.text = "Snap Rotation"
+	set_rot_snap.button_pressed = viewport.rotate_snap_enabled
+	set_rot_snap.toggled.connect(func(v): viewport.rotate_snap_enabled = v; _sync_viewport_ui())
+	vp_box.add_child(set_rot_snap)
+	set_rot_step = _spin(vp_box, "Rotation Step", 1, 90, viewport.rotate_snap_step, 1)
+	set_rot_step.value_changed.connect(func(v): viewport.rotate_snap_step = v; _sync_viewport_ui())
+	set_scale_snap = CheckBox.new()
+	set_scale_snap.text = "Snap Scale"
+	set_scale_snap.button_pressed = viewport.scale_snap_enabled
+	set_scale_snap.toggled.connect(func(v): viewport.scale_snap_enabled = v; _sync_viewport_ui())
+	vp_box.add_child(set_scale_snap)
+	set_scale_step = _spin(vp_box, "Scale Step", 0.01, 5.0, viewport.scale_snap_step, 0.01)
+	set_scale_step.value_changed.connect(func(v): viewport.scale_snap_step = v; _sync_viewport_ui())
+	set_grid_size_spin = _spin(vp_box, "Grid Size", 2, 200, viewport.grid_size, 1)
+	set_grid_size_spin.value_changed.connect(func(v): viewport.set_grid_size(int(v)); _sync_viewport_ui())
+	set_grid_follow = CheckBox.new()
+	set_grid_follow.text = "Infinite Grid (follow camera)"
+	set_grid_follow.button_pressed = viewport.grid_follow
+	set_grid_follow.toggled.connect(func(v): viewport.grid_follow = v; _sync_viewport_ui())
+	vp_box.add_child(set_grid_follow)
+	set_grid_toggle = CheckBox.new()
+	set_grid_toggle.text = "Show Grid"
+	set_grid_toggle.button_pressed = viewport.grid_enabled
+	set_grid_toggle.toggled.connect(func(v): viewport.set_grid(v); _sync_viewport_ui())
+	vp_box.add_child(set_grid_toggle)
+	set_wire_toggle = CheckBox.new()
+	set_wire_toggle.text = "Wireframe"
+	set_wire_toggle.button_pressed = viewport.wireframe_enabled
+	set_wire_toggle.toggled.connect(func(v): viewport.set_wireframe(v); _sync_viewport_ui())
+	vp_box.add_child(set_wire_toggle)
+	set_flat_toggle = CheckBox.new()
+	set_flat_toggle.text = "Flat Shaded"
+	set_flat_toggle.button_pressed = viewport.flat_shaded
+	set_flat_toggle.toggled.connect(func(v): viewport.set_flat_shaded(v); _sync_viewport_ui())
+	vp_box.add_child(set_flat_toggle)
 
 	# Lighting tab
 	var light_box := VBoxContainer.new()
@@ -1819,9 +1838,10 @@ func _open_settings_window():
 	about.name = "About"
 	tabs.add_child(about)
 	var about_lbl := Label.new()
-	about_lbl.text = "Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\nStylized low-poly modular prop builder.\nLicensed CC BY-NC 4.0."
+	about_lbl.text = "Meshy v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")) + "\nStylized low-poly modular prop builder.\nLicensed PolyForm Noncommercial 1.0.0."
 	about.add_child(about_lbl)
 
+	_sync_viewport_ui()
 	win.popup_centered(Vector2i(520, 560))
 
 func _open_dock_layout_window():
@@ -1943,6 +1963,44 @@ func _open_dock_layout_window():
 	_add_resize_edges(win)
 	win.popup_centered(Vector2i(420, 360) if win.title == "Export" else (Vector2i(360, 240) if win.title == "Settings" else Vector2i(460, 420)))
 
+
+func _sync_viewport_ui():
+	if syncing_viewport_ui:
+		return
+	syncing_viewport_ui = true
+	if snap_check:
+		snap_check.button_pressed = viewport.snap_enabled
+	if snap_spin:
+		snap_spin.value = viewport.snap_size
+	if grid_check:
+		grid_check.button_pressed = viewport.grid_enabled
+	if wire_check:
+		wire_check.button_pressed = viewport.wireframe_enabled
+	if flat_check:
+		flat_check.button_pressed = viewport.flat_shaded
+	if set_snap_toggle:
+		set_snap_toggle.button_pressed = viewport.snap_enabled
+	if set_snap_spin:
+		set_snap_spin.value = viewport.snap_size
+	if set_rot_snap:
+		set_rot_snap.button_pressed = viewport.rotate_snap_enabled
+	if set_rot_step:
+		set_rot_step.value = viewport.rotate_snap_step
+	if set_scale_snap:
+		set_scale_snap.button_pressed = viewport.scale_snap_enabled
+	if set_scale_step:
+		set_scale_step.value = viewport.scale_snap_step
+	if set_grid_size_spin:
+		set_grid_size_spin.value = viewport.grid_size
+	if set_grid_follow:
+		set_grid_follow.button_pressed = viewport.grid_follow
+	if set_grid_toggle:
+		set_grid_toggle.button_pressed = viewport.grid_enabled
+	if set_wire_toggle:
+		set_wire_toggle.button_pressed = viewport.wireframe_enabled
+	if set_flat_toggle:
+		set_flat_toggle.button_pressed = viewport.flat_shaded
+	syncing_viewport_ui = false
 
 func _build_hierarchy_dock(vbox: VBoxContainer):
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2123,6 +2181,7 @@ func _console_snap(args: Array):
 	else:
 		viewport.snap_size = max(0.01, float(args[0]))
 		viewport.snap_enabled = true
+	_sync_viewport_ui()
 	_log("Snap set")
 
 func _clear_console():
