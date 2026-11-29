@@ -114,6 +114,9 @@ var prop_controls: Array = []
 var prop_folds: Array = []
 var prop_parent_opt: OptionButton
 var export_name: LineEdit
+var export_dir: String = ""
+var export_dir_label: Label
+var last_export_name: String = "meshy_model"
 var scale_spin: SpinBox
 var embed_check: CheckBox
 var collision_check: CheckBox
@@ -129,7 +132,7 @@ func _ready():
 	_load_presets_from_disk()
 	_load_app_settings()
 	export_name = LineEdit.new()
-	export_name.text = "viking_prop"
+	export_name.text = last_export_name
 	scale_spin = SpinBox.new()
 	scale_spin.value = 1.0
 	embed_check = CheckBox.new()
@@ -336,6 +339,8 @@ func _load_app_settings():
 	console_history = data.get("console_history", [])
 	window_states = data.get("window_states", {})
 	show_start_menu = bool(data.get("show_start_menu", true))
+	export_dir = str(data.get("export_dir", ""))
+	last_export_name = str(data.get("last_export_name", "meshy_model"))
 
 func _save_app_settings():
 	var f := FileAccess.open(_settings_path(), FileAccess.WRITE)
@@ -347,6 +352,8 @@ func _save_app_settings():
 		"console_history": console_history,
 		"window_states": window_states,
 		"show_start_menu": show_start_menu,
+		"export_dir": export_dir,
+		"last_export_name": export_name.text if export_name else "meshy_model",
 	}))
 	f.close()
 
@@ -965,7 +972,9 @@ func _export(fmt: String):
 	opts.separate_textures = not embed_check.button_pressed
 	opts.generate_collision = collision_check.button_pressed
 	opts.output_name = export_name.text
-	var base := OS.get_user_data_dir().path_join("exports")
+	var base := export_dir
+	if base == "":
+		base = OS.get_user_data_dir().path_join("exports")
 	DirAccess.make_dir_recursive_absolute(base)
 	var path := ""
 	match fmt:
@@ -1835,6 +1844,25 @@ func _open_color_window(target: String = "albedo"):
 	_track_window(win, "color")
 	win.popup_centered(Vector2i(640, 720))
 
+func _choose_export_dir():
+	var dlg := FileDialog.new()
+	dlg.theme = self.theme
+	dlg.force_native = true
+	dlg.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	if export_dir != "":
+		dlg.current_path = export_dir
+	dlg.dir_selected.connect(func(path):
+		export_dir = path
+		if export_dir_label:
+			export_dir_label.text = path
+		_save_app_settings()
+		_log("Export folder: " + path)
+		dlg.queue_free()
+	)
+	add_child(dlg)
+	dlg.popup_centered_ratio(0.6)
+
 func _open_export_window():
 	var win := Window.new()
 	win.theme = self.theme
@@ -1874,8 +1902,18 @@ func _open_export_window():
 	vbox.add_theme_constant_override("separation", 6)
 	scroll.add_child(vbox)
 	var name_edit := LineEdit.new()
-	name_edit.text = export_name.text if export_name else "viking_prop"
+	name_edit.text = export_name.text if export_name else "meshy_model"
 	vbox.add_child(name_edit)
+	var dir_row := HBoxContainer.new()
+	vbox.add_child(dir_row)
+	export_dir_label = Label.new()
+	export_dir_label.text = export_dir if export_dir != "" else OS.get_user_data_dir().path_join("exports")
+	export_dir_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dir_row.add_child(export_dir_label)
+	var choose_dir := Button.new()
+	choose_dir.text = "Choose Folder"
+	choose_dir.pressed.connect(_choose_export_dir)
+	dir_row.add_child(choose_dir)
 	var scale_sb := _spin(vbox, "Scale Factor", 0.01, 10.0, 1.0, 0.01)
 	var embed_cb := CheckBox.new()
 	embed_cb.text = "Embed Textures"
