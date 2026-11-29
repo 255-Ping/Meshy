@@ -697,6 +697,7 @@ func _generate_texture():
 
 func _import_texture(slot: String):
 	var dialog := FileDialog.new()
+	dialog.theme = self.theme
 	dialog.force_native = true
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -1384,6 +1385,7 @@ func _add_resize_edges(win: Window):
 
 func _open_color_window(target: String = "albedo"):
 	var win := Window.new()
+	win.theme = self.theme
 	win.title = target.capitalize() + " Color"
 	win.borderless = true
 	win.unresizable = true
@@ -1447,6 +1449,7 @@ func _open_color_window(target: String = "albedo"):
 
 func _open_export_window():
 	var win := Window.new()
+	win.theme = self.theme
 	win.title = "Export"
 	win.borderless = true
 	win.unresizable = false
@@ -1529,6 +1532,7 @@ func _open_export_window():
 
 func _open_settings_window():
 	var win := Window.new()
+	win.theme = self.theme
 	win.title = "Settings"
 	win.borderless = true
 	win.unresizable = false
@@ -1631,6 +1635,7 @@ func _open_settings_window():
 
 func _open_dock_layout_window():
 	var win := Window.new()
+	win.theme = self.theme
 	win.title = "Dock Layout"
 	win.borderless = true
 	win.unresizable = false
