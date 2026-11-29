@@ -2650,6 +2650,15 @@ func _input(event: InputEvent):
 		get_viewport().set_input_as_handled()
 		return
 
+	# Save / Save As
+	if ctrl and k.keycode == KEY_S:
+		if k.shift_pressed:
+			_open_save_project_dialog()
+		else:
+			_save_project_quick()
+		get_viewport().set_input_as_handled()
+		return
+
 	# Undo / redo
 	if ctrl and k.keycode == KEY_Z:
 		if k.shift_pressed:
