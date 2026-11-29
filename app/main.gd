@@ -2551,7 +2551,10 @@ func _log(message: String, level: String = "info"):
 	if console_label:
 		console_label.text = "\n".join(log_entries)
 		console_label.call_deferred("scroll_to_line", console_label.get_line_count() - 1)
-	status_label.text = message
+	var short := message
+	if short.length() > 90:
+		short = short.substr(0, 87) + "..."
+	status_label.text = short
 
 func _on_reparent_requested(child_index: int, new_parent_index: int):
 	if child_index < 0 or child_index >= asset.parts.size():
