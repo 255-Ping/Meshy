@@ -115,6 +115,10 @@ The current project version (from `project.godot`) is shown in the bottom-right 
 
 ---
 
+## Font
+
+UI uses **Chakra Petch** (SIL OFL 1.1), bundled in `assets/fonts/`.
+
 ## License
 
 This project is licensed under **CC BY-NC 4.0** (Creative Commons Attribution-NonCommercial 4.0). You may use, modify, and share it for non-commercial purposes with attribution. Selling modified or unmodified copies is not permitted. See `LICENSE`.

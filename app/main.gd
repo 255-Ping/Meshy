@@ -110,6 +110,12 @@ func _ready():
 
 func _apply_theme():
 	var app_theme := Theme.new()
+	var font := load("res://assets/fonts/ChakraPetch-Regular.ttf")
+	if font:
+		app_theme.default_font = font
+		var font_bold := load("res://assets/fonts/ChakraPetch-SemiBold.ttf")
+		if font_bold:
+			app_theme.set_font("bold_font", "RichTextLabel", font_bold)
 	var bg := Color(0.07, 0.08, 0.10)
 	var panel_bg := Color(0.10, 0.11, 0.13)
 	var accent := Color(0.78, 0.32, 0.12)
@@ -1405,6 +1411,13 @@ func _open_color_window(target: String = "albedo"):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			win.start_drag()
 	)
+	var color_scroll := ScrollContainer.new()
+	color_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	color_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(color_scroll)
+	var color_content := VBoxContainer.new()
+	color_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_scroll.add_child(color_content)
 	var picker := ColorPicker.new()
 	var cur_color := material_slot.albedo_color
 	if target == "base" and base_color_swatch:
@@ -1414,7 +1427,7 @@ func _open_color_window(target: String = "albedo"):
 	picker.color = cur_color
 	picker.custom_minimum_size = Vector2(400, 300)
 	picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_vbox.add_child(picker)
+	color_content.add_child(picker)
 	var apply_btn := Button.new()
 	apply_btn.text = "Apply"
 	apply_btn.pressed.connect(func():
@@ -1428,7 +1441,7 @@ func _open_color_window(target: String = "albedo"):
 			_update_viewport_material()
 		win.queue_free()
 	)
-	root_vbox.add_child(apply_btn)
+	color_content.add_child(apply_btn)
 	_add_resize_edges(win)
 	win.popup_centered(Vector2i(640, 720))
 
@@ -1461,10 +1474,14 @@ func _open_export_window():
 			win.start_drag()
 	)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(scroll)
 	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
-	root_vbox.add_child(vbox)
+	scroll.add_child(vbox)
 	var name_edit := LineEdit.new()
 	name_edit.text = export_name.text if export_name else "viking_prop"
 	vbox.add_child(name_edit)
@@ -1542,9 +1559,14 @@ func _open_settings_window():
 	)
 	_add_resize_edges(win)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(scroll)
 	var tabs := TabContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_vbox.add_child(tabs)
+	scroll.add_child(tabs)
 
 	# Hotkeys tab
 	var hk_box := VBoxContainer.new()
@@ -1636,10 +1658,14 @@ func _open_dock_layout_window():
 			win.start_drag()
 	)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(scroll)
 	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
-	root_vbox.add_child(vbox)
+	scroll.add_child(vbox)
 
 	# Preset selector
 	var preset_row := HBoxContainer.new()
