@@ -18,7 +18,7 @@ It is designed with a **decoupled core** so that all domain logic (asset data mo
 - **Export pipeline**: glTF 2.0 (`.glb`/`.gltf`), Godot native (`.tres`/`.res`), custom Wavefront (`.obj` + `.mtl` + textures), collision mesh (ConcavePolygonShape3D), and an FBX hook (GLB + optional external CLI).
 - **Docks & windows**: movable/resizable/tabbed docks (drag title bars to tab/reposition), dock layout editor with saveable presets, Export/Settings/Dock Layout windows.
 - **Undo/redo** for transforms, generation, deletion, parenting, properties, and textures.
-- **Project save/load** (`.tres`/`.res`).
+- **Project save/load** (`.tres`/`.res`), start menu with recent files, autosave, and dirty indicator.
 - **Grid snapping** (toggle + size; Shift = 1 unit, Shift+Ctrl = 5 units).
 - **Hierarchy** with parent/child parts and empty-point pivots.
 - **Selection outline** (bold yellow) and transform gizmo (translate + scale).

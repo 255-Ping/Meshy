@@ -19,12 +19,6 @@ Current release: **v0.4.0**. This file tracks what is still open.
 ## Selection & Viewport
 - Custom lighting presets can be tweaked in Settings, but there is no HDRI sky support or named preset save/load yet.
 
-## Workflow & Persistence
-- No autosave, dirty indicator, recent files, or remembered Save As path.
-- Dock presets save region/visibility, not split sizes or tab order; no floating docks.
-- Custom window sizes/positions are not persisted.
-- Console commands have no history or autocomplete.
-
 ## CI & Testing
 - CI runs only on release tags; no lint/tests on normal pushes.
 - Windows/Linux binaries are built but not executed in CI; no macOS export.
